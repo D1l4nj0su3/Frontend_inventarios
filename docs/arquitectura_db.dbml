@@ -1,0 +1,314 @@
+// =========================================================================
+// ARQUITECTURA DUAL DEFINITIVA (V3.4 — MINI-SAAS / OPCION B)
+// Parte 1: PostgreSQL (VPS) — 8 tablas relacionales (fuente de verdad)
+// Parte 2: IndexedDB / Dexie.js (Navegador) — 3 Object Stores planos
+// =========================================================================
+
+
+// =========================================================================
+// PARTE 1: BASE DE DATOS RELACIONAL — POSTGRESQL (VPS)
+// =========================================================================
+
+Table empresas {
+  id uuid [primary key, note: 'Tenant raiz del comercio']
+  nombre varchar [not null]
+  rif_cedula varchar [unique, not null, note: 'Unico pero nunca llave foranea']
+  moneda_base varchar [not null, default: 'USD']
+  color_primario varchar [not null, default: '#047857', note: 'Color HEX WCAG AA de marca blanca']
+  logo_url varchar [note: 'URL de logo del comercio en servidor o null']
+  max_sucursales integer [not null, default: 2, note: 'Limite controlado desde superadmin']
+  email_reportes varchar [note: 'Correo destino del Excel mensual automatico']
+  plan varchar [not null, default: 'trial', note: 'trial | basico | multisede']
+  precio_mensual_usd numeric(8,2) [not null, default: 0, note: 'Mensualidad acordada en USD']
+  estado_suscripcion varchar [not null, default: 'trial', note: 'trial | activa | por_vencer | vencida | suspendida']
+  fecha_vencimiento date [not null, note: 'Fecha de corte del trial o mensualidad vigente']
+  onboarding_completado boolean [not null, default: false, note: 'false hasta completar asistente inicial']
+  ultimo_recordatorio_enviado_en timestamp [note: 'Idempotencia del cron diario de recordatorios']
+  notas_admin text [note: 'Notas privadas del superadmin sobre pagos o acuerdos']
+  activa boolean [not null, default: true, note: 'false cuando el superadmin suspende el acceso']
+  created_at timestamp [not null]
+  updated_at timestamp [not null]
+
+  indexes {
+    (estado_suscripcion, fecha_vencimiento) [name: 'idx_empresas_suscripcion_corte']
+  }
+}
+
+Table pagos_suscripcion {
+  id uuid [primary key]
+  empresa_id uuid [not null]
+  registrado_por uuid [not null, note: 'Superadmin que confirmo el pago']
+  monto_usd numeric(8,2) [not null, note: 'CHECK (monto_usd >= 0)']
+  metodo_pago varchar [not null, note: 'Pago Movil | Zelle | Binance | Efectivo | Transferencia']
+  referencia varchar [note: 'Referencia bancaria o comprobante']
+  dias_agregados integer [not null, default: 30, note: 'Dias sumados a fecha_vencimiento']
+  periodo_desde date [not null]
+  periodo_hasta date [not null]
+  notas text
+  created_at timestamp [not null]
+
+  indexes {
+    (empresa_id, created_at) [name: 'idx_pagos_suscripcion_empresa']
+  }
+}
+
+Table sucursales {
+  id uuid [primary key]
+  empresa_id uuid [not null]
+  nombre varchar [not null, note: 'Ej: Sede Centro, Sede Norte']
+  activa boolean [not null, default: true]
+
+  indexes {
+    (empresa_id, nombre) [unique, name: 'uq_sucursal_nombre_empresa']
+  }
+}
+
+Table usuarios {
+  id uuid [primary key]
+  empresa_id uuid [note: 'NULL solo si rol = superadmin; NOT NULL para admin y cajero']
+  sucursal_id uuid [note: 'NULL si es superadmin o admin/duena con vision de todas las sedes']
+  nombre varchar [not null]
+  email varchar [unique, not null, note: 'Correo de acceso general y notificaciones']
+  username varchar [unique, not null]
+  google_sub varchar [unique, note: 'ID unico de Google OIDC (sub) para login con Google']
+  password_hash varchar [note: 'Argon2/Bcrypt; NULL si solo usa Google Sign-In; nunca se envia a IndexedDB']
+  pin_turno_hash varchar [note: 'Formato sal:hash (SHA-256) para cambio rapido de turno en POS']
+  rol varchar [not null, note: 'superadmin | admin | cajero']
+  sesion_activa_id uuid [note: 'Invalida sesiones previas en otros equipos al iniciar sesion']
+  ultimo_dispositivo_id uuid [note: 'Ultimo equipo fisico autorizado']
+  activo boolean [not null, default: true]
+  created_at timestamp [not null]
+
+  indexes {
+    (empresa_id, rol) [name: 'idx_usuarios_empresa_rol']
+  }
+}
+
+Table tasas_cambio {
+  id uuid [primary key]
+  empresa_id uuid [not null]
+  sucursal_id uuid [note: 'Reservado; la app usa BCV global y Ref./USDT opcional']
+  moneda_origen varchar [not null, default: 'USD']
+  moneda_destino varchar [not null, default: 'BS']
+  valor numeric(12,4) [not null, note: 'Tasa operativa. CHECK (valor > 0)']
+  fuente varchar [not null, default: 'BCV', note: 'BCV | USDT (Binance P2P) | USDT (Manual)']
+  metadata jsonb [note: 'Opcional: {valor_exacto, origen, fecha_referencia, muestras}']
+  activa boolean [not null, default: true]
+  created_at timestamp [not null]
+
+  indexes {
+    (empresa_id, sucursal_id, activa) [name: 'idx_tasa_activa_lookup']
+  }
+}
+
+Table productos {
+  id uuid [primary key]
+  empresa_id uuid [not null]
+  sku varchar [not null]
+  nombre varchar [not null]
+  categoria varchar [not null]
+  tipo_producto varchar [not null, note: 'unidad | paquete | granel | servicio']
+  unidad_venta varchar [not null, note: 'und | kg | g | paquete | servicio']
+  moneda_precio varchar [not null, default: 'USD', note: 'USD (anclado) | BS (precio fijo congelado)']
+  referencia_tasa varchar [not null, default: 'bcv', note: 'bcv | ref (Protegido Ref. contra brecha)']
+  costo_usd numeric(12,2) [note: 'Costo vigente en divisas; solo admin']
+  costo_bs numeric(14,2) [note: 'Costo vigente congelado en Bs; solo admin']
+  costo_moneda varchar [default: 'USD', note: 'USD | BS (moneda original de factura)']
+  tasa_compra_tipo varchar [note: 'bcv | ref | manual']
+  tasa_compra_valor numeric(12,4) [note: 'Tasa congelada al comprar el lote']
+  margen_objetivo_pct numeric(6,2) [note: 'Porcentaje sugerido de ganancia; solo admin']
+  historial_costos jsonb [note: 'Max 30 entradas crudas [{fecha, motivo, moneda_factura, costo_usd, costo_bs, tasa_compra_tipo, tasa_compra_valor, cantidad_comprada}]; solo admin']
+  precio_usd numeric(12,2) [note: 'Usado cuando moneda_precio = USD. CHECK (precio_usd >= 0)']
+  precio_bs_fijo numeric(14,2) [note: 'Usado cuando moneda_precio = BS; inmune a cambios de tasa']
+  imagen_url varchar [note: 'Ruta de imagen WebP optimizada en VPS o null']
+  activo boolean [not null, default: true, note: 'Soft-delete para conservar historico']
+  created_at timestamp [not null, note: 'Fecha de entrada para medir rotacion real']
+  updated_at timestamp [not null]
+
+  indexes {
+    (empresa_id, sku) [unique, name: 'uq_producto_sku_empresa']
+    (empresa_id, updated_at) [name: 'idx_productos_delta_sync']
+  }
+}
+
+Table inventario_sucursal {
+  id uuid [primary key]
+  empresa_id uuid [not null, note: 'Ancla RLS y consultas rapidas sin JOIN extra']
+  sucursal_id uuid [not null]
+  producto_id uuid [not null]
+  stock_actual numeric(12,3) [not null, default: 0, note: 'Soporta decimales para granel; resta atomica por fila']
+  stock_minimo numeric(12,3) [not null, default: 0]
+  updated_at timestamp [not null]
+
+  indexes {
+    (sucursal_id, producto_id) [unique, name: 'uq_stock_sucursal_producto']
+    (empresa_id, producto_id) [name: 'idx_stock_global_empresa']
+  }
+}
+
+Table ventas {
+  id uuid [primary key, note: 'UUID generado en cliente para sincronizacion idempotente']
+  empresa_id uuid [not null, note: 'Inyectado y validado desde JWT en FastAPI']
+  sucursal_id uuid [not null]
+  usuario_id uuid [not null, note: 'Trazabilidad exacta de quien facturo']
+  cajero_nombre_snapshot varchar [not null]
+  cliente_nombre varchar [not null, default: 'Consumidor Final']
+  cliente_doc varchar [not null, default: '']
+  dispositivo_id uuid [not null]
+  dispositivo_etiqueta varchar [not null]
+  tasa_cambio_id uuid [note: 'Referencia trazable a tasas_cambio']
+  fecha timestamp [not null, note: 'Fecha/hora exacta de emision en mostrador']
+  tasa_aplicada numeric(12,4) [not null, note: 'Tasa base congelada al cobrar']
+  costo_total_usd numeric(12,2) [not null, default: 0, note: 'Snapshot de costo para KPI de margen']
+  total_usd numeric(12,2) [not null, note: 'Venta bruta equivalente en REF/USD']
+  total_bs numeric(14,2) [not null, note: 'Total exacto en Bs']
+  items jsonb [not null, note: 'Array [{producto_id, sku, nombre_snapshot, tipo_producto, unidad_venta, moneda_precio_snapshot, referencia_tasa_snapshot, tasa_item_aplicada, cantidad, costo_unit_usd_snapshot, precio_unit_usd, precio_unit_bs, subtotal_usd, subtotal_bs}]']
+  pagos jsonb [not null, note: 'Array [{metodo, moneda, monto, referencia}]']
+  estado varchar [not null, default: 'completada', note: 'completada | anulada (inmutable)']
+  sincronizado_en timestamp [not null, note: 'Timestamp de recepcion en VPS']
+  anulada_en timestamp
+  anulada_por uuid [note: 'Usuario que ejecuto la anulacion']
+  anulada_por_nombre varchar
+
+  indexes {
+    (empresa_id, fecha) [name: 'idx_ventas_reporte_mensual']
+    (empresa_id, sucursal_id, fecha) [name: 'idx_ventas_por_sede']
+    (empresa_id, usuario_id, fecha) [name: 'idx_ventas_auditoria_cajero']
+  }
+}
+
+// --- Relaciones fisicas (solo PostgreSQL) ---
+
+Ref: pagos_suscripcion.empresa_id > empresas.id
+Ref: pagos_suscripcion.registrado_por > usuarios.id
+
+Ref: sucursales.empresa_id > empresas.id
+Ref: usuarios.empresa_id > empresas.id
+Ref: usuarios.sucursal_id > sucursales.id
+
+Ref: tasas_cambio.empresa_id > empresas.id
+Ref: tasas_cambio.sucursal_id > sucursales.id
+
+Ref: productos.empresa_id > empresas.id
+Ref: inventario_sucursal.empresa_id > empresas.id
+Ref: inventario_sucursal.sucursal_id > sucursales.id
+Ref: inventario_sucursal.producto_id > productos.id
+
+Ref: ventas.empresa_id > empresas.id
+Ref: ventas.sucursal_id > sucursales.id
+Ref: ventas.usuario_id > usuarios.id
+Ref: ventas.anulada_por > usuarios.id
+Ref: ventas.tasa_cambio_id > tasas_cambio.id
+
+
+// =========================================================================
+// PARTE 2: BASE DE DATOS NO RELACIONAL — INDEXEDDB / DEXIE (NAVEGADOR)
+// =========================================================================
+
+Table sesion_config [note: 'Object Store NoSQL (id = actual). Consolida empresa, suscripcion/onboarding, marca blanca, usuarios con PIN hash, sedes y tasas BCV/Ref.'] {
+  id varchar [primary key, note: 'Valor fijo: actual']
+  empresa json [not null, note: '{id, nombre, rif_cedula, moneda_base, color_primario, logo_url, email_reportes, plan, estado_suscripcion, fecha_vencimiento, onboarding_completado, max_sucursales}']
+  usuario json [not null, note: '{id, nombre, email, rol, sucursal_id}']
+  usuarios json [not null, note: 'Array [{id, nombre, rol, sucursal_id, pin_sal, pin_hash}]']
+  sucursal_activa_id varchar [not null]
+  sucursales json [not null, note: 'Array [{id, nombre, activa}]']
+  tasas json [not null, note: '{global, paralela} con {valor, fuente, metadata?, actualizada_en}']
+  modo_offline_simulado boolean [not null, default: false]
+  ultima_sync timestamp
+  creado_en timestamp [not null]
+}
+
+Table catalogo_local [note: 'Object Store NoSQL (Cache de lectura rapida). Campos de costo/margen/historial filtrados para rol != admin.'] {
+  id varchar [primary key]
+  sku varchar [not null, note: 'Indexado en Dexie']
+  nombre varchar [not null]
+  categoria varchar [not null, note: 'Indexado en Dexie']
+  tipo_producto varchar [not null, note: 'unidad | paquete | granel | servicio']
+  unidad_venta varchar [not null]
+  moneda_precio varchar [not null, note: 'USD | BS']
+  referencia_tasa varchar [not null, note: 'bcv | ref']
+  costo_usd number [note: 'Solo admin']
+  costo_bs number [note: 'Solo admin']
+  costo_moneda varchar [note: 'USD | BS; solo admin']
+  tasa_compra_tipo varchar [note: 'bcv | ref | manual; solo admin']
+  tasa_compra_valor number [note: 'Solo admin']
+  margen_objetivo_pct number [note: 'Solo admin']
+  historial_costos json [note: 'Ultimos 30 registros crudos; solo admin (derivados se calculan al vuelo)']
+  precio_usd number [note: 'Null si moneda_precio = BS']
+  precio_bs_fijo number [note: 'Null si moneda_precio = USD']
+  imagen_data text [note: 'DataURL WebP <= 150 KB']
+  activo boolean [not null, note: 'Booleano puro 1:1 con PostgreSQL; NO indexado en Dexie (se filtra en memoria para evitar DataError en IndexedDB)']
+  inventario json [not null, note: 'Mapa {sucursal_id: {stock, stock_minimo}}']
+  created_at timestamp [not null]
+  updated_at timestamp [not null, note: 'Indexado en Dexie']
+
+  indexes {
+    sku
+    categoria
+    updated_at
+  }
+}
+
+Table cola_ventas [note: 'Object Store NoSQL (Patron Outbox). Retencion local de 30 dias para graficos offline; pendientes nunca se purgan.'] {
+  id varchar [primary key, note: 'UUID generado en cliente']
+  sucursal_id varchar [not null, note: 'Indexado en Dexie']
+  usuario_id varchar [not null, note: 'Indexado en Dexie']
+  cajero_nombre_snapshot varchar [not null]
+  cliente_nombre varchar [not null, note: 'Default: Consumidor Final']
+  cliente_doc varchar [not null]
+  dispositivo_id varchar [not null]
+  dispositivo_etiqueta varchar [not null]
+  tasa_cambio_id varchar
+  fecha timestamp [not null, note: 'Indexado en Dexie']
+  tasa_aplicada number [not null]
+  costo_total_usd number [not null, note: 'Filtrado para rol != admin']
+  items json [not null]
+  pagos json [not null]
+  total_usd number [not null]
+  total_bs number [not null]
+  estado varchar [not null, note: 'completada | anulada']
+  estado_sync varchar [not null, note: 'Indexado en Dexie: pendiente | sincronizado']
+  creado_en timestamp [not null]
+  sincronizado_en timestamp
+  anulada_en timestamp
+  anulada_por varchar
+  anulada_por_nombre varchar
+
+  indexes {
+    sucursal_id
+    usuario_id
+    fecha
+    estado_sync
+  }
+}
+
+
+// =========================================================================
+// AGRUPACION VISUAL EN DBDIAGRAM.IO
+// =========================================================================
+
+TableGroup vps_saas_y_facturacion_clientes {
+  empresas
+  pagos_suscripcion
+  sucursales
+  usuarios
+}
+
+TableGroup vps_tasas_cambio {
+  tasas_cambio
+}
+
+TableGroup vps_catalogo_inventario {
+  productos
+  inventario_sucursal
+}
+
+TableGroup vps_facturacion {
+  ventas
+}
+
+TableGroup navegador_indexeddb_nosql {
+  sesion_config
+  catalogo_local
+  cola_ventas
+}

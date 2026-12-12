@@ -1,0 +1,3389 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mascotas &amp; Cía — POS Multisede Offline-First</title>
+
+  <!-- Fuente Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS, Lucide Icons y Chart.js vía CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Variables CSS dinámicas para personalización de marca blanca en vivo */
+    :root {
+      --brand: #059669;
+      --brand-hover: #047857;
+      --brand-soft: #ecfdf5;
+      --brand-border: #a7f3d0;
+      --brand-text: #065f46;
+      --brand-shadow: rgba(5, 150, 105, 0.22);
+    }
+
+    body {
+      background-color: #f6f7f9;
+      font-family: 'Inter', system-ui, sans-serif;
+      color: #0f172a;
+    }
+
+    /* Clases vinculadas al tema activo */
+    .bg-brand { background-color: var(--brand); }
+    .bg-brand-hover:hover { background-color: var(--brand-hover); }
+    .bg-brand-soft { background-color: var(--brand-soft); }
+    .text-brand { color: var(--brand); }
+    .text-brand-dark { color: var(--brand-text); }
+    .border-brand { border-color: var(--brand); }
+    .border-brand-soft { border-color: var(--brand-border); }
+    .shadow-brand { box-shadow: 0 8px 20px -6px var(--brand-shadow); }
+    .ring-brand:focus {
+      outline: none;
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px var(--brand-soft);
+    }
+
+    /* Scrollbars limpios */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background-color: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background-color: #94a3b8;
+    }
+
+    /* Ocultar flechas nativas de inputs numéricos */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    /* Impresión limpia del recibo */
+    @media print {
+      body * { visibility: hidden; }
+      #receipt-printable, #receipt-printable * { visibility: visible; }
+      #receipt-printable {
+        position: fixed;
+        inset: 0;
+        background: #ffffff;
+        padding: 24px;
+      }
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-slate-200 selection:text-slate-900">
+
+  <!-- Input de archivo oculto para carga local rápida de imágenes en tarjetas/inventario -->
+  <input id="quick-image-input" type="file" accept="image/*" class="hidden" />
+
+  <!-- Contenedor raíz -->
+  <div class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col lg:flex-row">
+
+    <!-- Overlay móvil para sidebar y carrito -->
+    <div id="mobile-backdrop" class="hidden fixed inset-0 bg-slate-900/45 backdrop-blur-[1px] z-40 lg:hidden"></div>
+
+    <!-- =============================================================== -->
+    <!-- BARRA LATERAL IZQUIERDA (SIDEBAR)                               -->
+    <!-- =============================================================== -->
+    <aside id="sidebar-panel" class="fixed lg:static inset-y-0 left-0 z-50 w-[248px] shrink-0 bg-white border-r border-slate-200/80 flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
+
+      <!-- Parte superior: Marca + Tema + Navegación -->
+      <div class="p-4 flex flex-col gap-5 overflow-y-auto custom-scroll">
+        <!-- Encabezado de marca -->
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-10 h-10 rounded-2xl bg-brand text-white flex items-center justify-center shadow-brand shrink-0 transition-colors">
+              <i data-lucide="paw-print" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0 leading-tight">
+              <h1 class="text-sm font-extrabold tracking-tight text-slate-900 truncate">Mascotas &amp; Cía</h1>
+              <p class="text-[11px] font-medium text-slate-400 truncate">POS Multisede Offline</p>
+            </div>
+          </div>
+          <button id="close-sidebar-btn" type="button" class="lg:hidden p-1.5 rounded-xl text-slate-400 hover:bg-slate-100" aria-label="Cerrar menú">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Personalización Marca Blanca (5 colores) -->
+        <div class="bg-slate-50/90 border border-slate-200/70 rounded-2xl p-3">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Color de marca</span>
+            <span id="active-theme-label" class="text-[10px] font-bold text-brand">Esmeralda</span>
+          </div>
+          <div class="flex items-center justify-between gap-1.5">
+            <button type="button" data-theme="esmeralda" title="Esmeralda (#059669)" class="theme-swatch w-7 h-7 rounded-full bg-[#059669] ring-2 ring-offset-2 ring-[#059669] transition-transform hover:scale-110"></button>
+            <button type="button" data-theme="coral" title="Naranja Coral (#f97316)" class="theme-swatch w-7 h-7 rounded-full bg-[#f97316] ring-0 ring-offset-2 transition-transform hover:scale-110"></button>
+            <button type="button" data-theme="indigo" title="Índigo (#4f46e5)" class="theme-swatch w-7 h-7 rounded-full bg-[#4f46e5] ring-0 ring-offset-2 transition-transform hover:scale-110"></button>
+            <button type="button" data-theme="rosa" title="Rosa (#e11d48)" class="theme-swatch w-7 h-7 rounded-full bg-[#e11d48] ring-0 ring-offset-2 transition-transform hover:scale-110"></button>
+            <button type="button" data-theme="grafito" title="Grafito (#334155)" class="theme-swatch w-7 h-7 rounded-full bg-[#334155] ring-0 ring-offset-2 transition-transform hover:scale-110"></button>
+          </div>
+        </div>
+
+        <!-- Menú de navegación principal -->
+        <nav class="space-y-1" aria-label="Navegación principal">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2.5 pb-1">Módulos</div>
+
+          <button type="button" data-nav="caja" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all">
+            <span class="flex items-center gap-2.5">
+              <i data-lucide="shopping-cart" class="w-4 h-4 shrink-0"></i>
+              <span>Caja (POS)</span>
+            </span>
+          </button>
+
+          <button type="button" data-nav="analitica" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all">
+            <span class="flex items-center gap-2.5">
+              <i data-lucide="bar-chart-3" class="w-4 h-4 shrink-0"></i>
+              <span>Analítica y Viabilidad</span>
+            </span>
+          </button>
+
+          <button type="button" data-nav="inventario" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all">
+            <span class="flex items-center gap-2.5">
+              <i data-lucide="boxes" class="w-4 h-4 shrink-0"></i>
+              <span>Inventario</span>
+            </span>
+            <span id="nav-lowstock-badge" class="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-amber-100 text-amber-800">0</span>
+          </button>
+
+          <button type="button" data-nav="ventas" class="nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all">
+            <span class="flex items-center gap-2.5">
+              <i data-lucide="receipt-text" class="w-4 h-4 shrink-0"></i>
+              <span>Historial de Ventas</span>
+            </span>
+            <span id="nav-sales-badge" class="px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-slate-100 text-slate-600">0</span>
+          </button>
+        </nav>
+
+        <!-- Aviso didáctico del alcance marca blanca -->
+        <div class="rounded-2xl bg-brand-soft/80 border border-brand-soft p-3 text-[11px] text-brand-dark space-y-1">
+          <div class="font-bold flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span>Modo Bimoneda Híbrido</span>
+          </div>
+          <p class="leading-relaxed opacity-90">
+            Combina productos <strong>anclados a USD</strong> y servicios con <strong>Bs Fijo</strong> congelado en una misma factura.
+          </p>
+        </div>
+      </div>
+
+      <!-- Pie del Sidebar: Tarjeta de Usuario + Cambio de Turno (PIN) -->
+      <div class="p-3.5 border-t border-slate-100 bg-slate-50/70">
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-3 shadow-sm space-y-2.5">
+          <div class="flex items-center gap-2.5">
+            <div id="sidebar-user-avatar" class="w-9 h-9 rounded-full bg-brand-soft text-brand-dark border border-brand-soft font-bold text-xs flex items-center justify-center shrink-0">
+              MD
+            </div>
+            <div class="min-w-0 leading-tight">
+              <div id="sidebar-user-name" class="text-xs font-bold text-slate-900 truncate">María Dueña</div>
+              <div id="sidebar-user-role" class="text-[10px] font-semibold text-slate-500 truncate">Admin · Ambas sedes</div>
+            </div>
+          </div>
+          <button id="open-shift-btn" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200/70 text-slate-700 text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors">
+            <i data-lucide="key-round" class="w-3.5 h-3.5 text-brand"></i>
+            <span>Cambiar turno (PIN)</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- =============================================================== -->
+    <!-- CONTENEDOR DERECHO: HEADER COMPACTO + ESPACIO DE TRABAJO        -->
+    <!-- =============================================================== -->
+    <div class="flex-1 min-w-0 flex flex-col lg:h-screen lg:overflow-hidden">
+
+      <!-- BARRA SUPERIOR FIJA (HEADER COMPACTO) -->
+      <header class="sticky top-0 z-30 bg-white border-b border-slate-200/80 px-3 sm:px-4 py-2.5 shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+
+          <!-- Izquierda: Menú móvil + Selector de Sede Activa -->
+          <div class="flex items-center gap-2">
+            <button id="mobile-menu-btn" type="button" class="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50" aria-label="Abrir navegación">
+              <i data-lucide="menu" class="w-4 h-4"></i>
+            </button>
+
+            <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200/90 rounded-xl px-2.5 py-1.5">
+              <i data-lucide="store" class="w-4 h-4 text-brand shrink-0"></i>
+              <select id="header-branch-select" class="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer pr-1">
+                <option value="centro">Sede Centro</option>
+                <option value="norte">Sede Norte</option>
+              </select>
+              <span id="header-branch-lock" class="hidden items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold" title="Sede bloqueada por rol de cajero">
+                <i data-lucide="lock" class="w-3 h-3"></i>
+                <span class="hidden sm:inline">Fija</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Centro: Botones rápidos editables de tasas BCV y Paralela -->
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button id="header-bcv-btn" type="button" title="Haz clic para editar la tasa BCV" class="group flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-xs transition-all">
+              <span class="w-2 h-2 rounded-full bg-brand"></span>
+              <span class="font-semibold text-slate-500">BCV:</span>
+              <span id="header-bcv-val" class="font-extrabold text-slate-900">Bs 55,00</span>
+              <i data-lucide="pencil" class="w-3 h-3 text-slate-400 group-hover:text-slate-700"></i>
+            </button>
+
+            <button id="header-par-btn" type="button" title="Haz clic para editar la tasa Paralela" class="group flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:border-slate-300 text-xs transition-all">
+              <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+              <span class="font-semibold text-slate-500">Paralela:</span>
+              <span id="header-par-val" class="font-extrabold text-slate-900">Bs 62,00</span>
+              <i data-lucide="pencil" class="w-3 h-3 text-slate-400 group-hover:text-slate-700"></i>
+            </button>
+          </div>
+
+          <!-- Derecha: Conectividad Offline + Pendientes + Sincronizar + Botón carrito móvil -->
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <div id="header-net-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors">
+              <span id="header-net-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              <span id="header-net-text">En línea</span>
+            </div>
+
+            <button id="header-toggle-offline-btn" type="button" class="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 transition-colors">
+              <i id="header-offline-icon" data-lucide="wifi-off" class="w-3.5 h-3.5 text-slate-500"></i>
+              <span id="header-offline-btn-label" class="hidden sm:inline">Simular corte</span>
+            </button>
+
+            <div id="header-pending-wrap" class="hidden items-center gap-1.5">
+              <span id="header-pending-badge" class="px-2 py-1 rounded-xl bg-amber-100 text-amber-800 text-[11px] font-extrabold">
+                0 pendientes
+              </span>
+              <button id="header-sync-btn" type="button" class="px-2.5 py-1.5 rounded-xl bg-brand bg-brand-hover text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-brand transition-all">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>Sincronizar cola</span>
+              </button>
+            </div>
+
+            <!-- Botón de acceso rápido al carrito en móvil/tablet -->
+            <button id="mobile-cart-btn" type="button" class="lg:hidden px-3 py-1.5 rounded-xl bg-brand text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-brand">
+              <i data-lucide="shopping-bag" class="w-3.5 h-3.5"></i>
+              <span id="mobile-cart-badge">0</span>
+            </button>
+          </div>
+
+        </div>
+      </header>
+
+      <!-- ============================================================= -->
+      <!-- ÁREA PRINCIPAL DE VISTAS                                      -->
+      <!-- ============================================================= -->
+      <div class="flex-1 min-h-0 flex overflow-hidden">
+
+        <!-- =========================================================== -->
+        <!-- VISTA 1: CAJA (POS) — 2 COLUMNAS (Catálogo + Carrito fijo)  -->
+        <!-- =========================================================== -->
+        <section id="view-caja" class="flex-1 min-h-0 flex w-full overflow-hidden">
+
+          <!-- Columna central: Catálogo -->
+          <div class="flex-1 min-w-0 flex flex-col p-3 sm:p-4 overflow-hidden">
+            <div class="flex-1 min-h-0 bg-white border border-slate-200/80 rounded-2xl shadow-sm flex flex-col overflow-hidden">
+
+              <!-- Controles del catálogo -->
+              <div class="p-3.5 sm:p-4 border-b border-slate-100 space-y-3 shrink-0">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-sm sm:text-base font-extrabold text-slate-900">Catálogo de Caja</h2>
+                    <span id="pos-count-badge" class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold">14 productos</span>
+                  </div>
+
+                  <!-- Conmutador Tarjetas vs Tabla compacta -->
+                  <div class="inline-flex self-start sm:self-auto bg-slate-100 p-1 rounded-xl border border-slate-200/60">
+                    <button id="pos-fmt-cards" type="button" class="px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all">
+                      <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+                      <span>Tarjetas</span>
+                    </button>
+                    <button id="pos-fmt-table" type="button" class="px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all">
+                      <i data-lucide="table-2" class="w-3.5 h-3.5"></i>
+                      <span>Tabla compacta</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Buscador inteligente (anycase + sin acentos + fuzzy) -->
+                <div class="relative">
+                  <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                  <input
+                    id="pos-search-input"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="Buscar producto o SKU (ej. perarina, jabon, colar, pelukeria, unas)..."
+                    class="w-full pl-10 pr-40 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-800 placeholder:text-slate-400 ring-brand transition-all"
+                  />
+                  <div class="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                    <span id="pos-fuzzy-badge" class="hidden px-2 py-0.5 rounded-lg bg-brand-soft text-brand-dark border border-brand-soft text-[10px] font-bold">
+                      Búsqueda flexible activa
+                    </span>
+                    <button id="pos-clear-search" type="button" class="hidden p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60" title="Limpiar búsqueda">
+                      <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Chips de categoría -->
+                <div id="pos-category-chips" class="flex items-center gap-1.5 overflow-x-auto custom-scroll pb-0.5"></div>
+              </div>
+
+              <!-- Lista / Grilla de productos -->
+              <div id="pos-catalog-body" class="flex-1 min-h-0 overflow-y-auto custom-scroll p-3.5 sm:p-4 bg-[#f9fafb]"></div>
+            </div>
+          </div>
+
+          <!-- Columna derecha fija: Detalle de Venta (Carrito) -->
+          <aside id="cart-panel" class="fixed lg:static inset-y-0 right-0 z-50 w-full max-w-[365px] lg:w-[355px] shrink-0 bg-white border-l border-slate-200/80 flex flex-col transform translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
+
+            <!-- Cabecera del carrito -->
+            <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-brand-soft text-brand flex items-center justify-center">
+                  <i data-lucide="shopping-bag" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-extrabold text-slate-900 leading-tight">Detalle de Venta</h3>
+                  <p id="cart-meta-label" class="text-[11px] text-slate-400">0 línea(s) en caja</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-1">
+                <button id="cart-clear-btn" type="button" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors">
+                  Vaciar
+                </button>
+                <button id="close-cart-btn" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+                  <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Tasa de cobro de la factura + Cliente opcional -->
+            <div class="px-4 py-2.5 border-b border-slate-100 bg-slate-50/70 space-y-2 shrink-0">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-bold text-slate-500">Tasa de cobro</span>
+                <div class="inline-flex bg-white p-0.5 rounded-xl border border-slate-200">
+                  <button id="cart-rate-bcv" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all">BCV · 55,00</button>
+                  <button id="cart-rate-par" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all">Par · 62,00</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-1.5">
+                <input id="cart-customer-name" type="text" placeholder="Cliente (opcional)" class="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl ring-brand" />
+                <input id="cart-customer-doc" type="text" placeholder="C.I. / RIF" class="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-xl ring-brand" />
+              </div>
+            </div>
+
+            <!-- Ítems del carrito -->
+            <div id="cart-items-list" class="flex-1 min-h-0 overflow-y-auto custom-scroll px-4 py-3 space-y-2.5"></div>
+
+            <!-- Totales, método de pago y botón Cobrar -->
+            <div class="p-4 border-t border-slate-200/80 bg-white space-y-3 shrink-0">
+              <!-- Resumen de totales -->
+              <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 space-y-1">
+                <div class="flex items-baseline justify-between">
+                  <span class="text-xs font-semibold text-slate-500">Total USD (equiv.)</span>
+                  <span id="cart-total-usd" class="text-lg font-extrabold text-slate-900">USD 0,00</span>
+                </div>
+                <div class="flex items-baseline justify-between">
+                  <span class="text-xs font-semibold text-slate-500">Total Bolívares</span>
+                  <span id="cart-total-bs" class="text-base font-extrabold text-brand">Bs 0,00</span>
+                </div>
+                <div id="cart-fixedbs-note" class="hidden pt-1 border-t border-slate-200/70 text-[10px] text-indigo-700 font-semibold flex items-center gap-1">
+                  <i data-lucide="pin" class="w-3 h-3 shrink-0"></i>
+                  <span>Incluye ítem(s) con Bs Fijo inmune a cambios de tasa.</span>
+                </div>
+              </div>
+
+              <!-- Conmutador Pago simple / Pago mixto -->
+              <div class="space-y-2">
+                <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl border border-slate-200/60">
+                  <button id="pay-mode-simple" type="button" class="py-1.5 rounded-lg text-xs font-bold transition-all">Pago simple</button>
+                  <button id="pay-mode-mixto" type="button" class="py-1.5 rounded-lg text-xs font-bold transition-all">Pago mixto</button>
+                </div>
+
+                <!-- Panel Pago Simple -->
+                <div id="panel-pay-simple" class="space-y-1.5">
+                  <div class="grid grid-cols-1 gap-1.5">
+                    <select id="simple-pay-method" class="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl text-slate-800 ring-brand">
+                      <option value="efectivo_usd">Efectivo USD ($)</option>
+                      <option value="pago_movil">Pago Móvil (Bs)</option>
+                      <option value="punto">Punto de Venta (Bs)</option>
+                      <option value="efectivo_bs">Efectivo Bs</option>
+                      <option value="zelle">Zelle ($)</option>
+                    </select>
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <input id="simple-pay-received" type="number" step="0.01" min="0" placeholder="Recibido (opcional)" class="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl ring-brand" />
+                      <input id="simple-pay-ref" type="text" placeholder="Ref. Pago Móvil/Zelle" class="hidden px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl ring-brand" />
+                    </div>
+                  </div>
+                  <div id="simple-change-box" class="hidden px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center justify-between"></div>
+                </div>
+
+                <!-- Panel Pago Mixto -->
+                <div id="panel-pay-mixto" class="hidden space-y-2">
+                  <div id="mixed-rows-container" class="space-y-1.5 max-h-32 overflow-y-auto custom-scroll pr-0.5"></div>
+                  <div class="flex items-center justify-between gap-2">
+                    <button id="add-mixed-row-btn" type="button" class="text-[11px] font-bold text-brand hover:underline inline-flex items-center gap-1">
+                      <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                      <span>Agregar pago</span>
+                    </button>
+                    <span id="mixed-status-label" class="text-[11px] font-bold text-slate-500"></span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- CTA Cobrar Venta -->
+              <button id="checkout-btn" type="button" class="w-full py-3 px-4 rounded-xl bg-brand bg-brand-hover text-white text-sm font-extrabold flex items-center justify-center gap-2 shadow-brand transition-all disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none">
+                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                <span>Cobrar Venta</span>
+              </button>
+            </div>
+          </aside>
+        </section>
+
+        <!-- =========================================================== -->
+        <!-- VISTA 2: ANALÍTICA Y VIABILIDAD SEMANAL (Chart.js)          -->
+        <!-- =========================================================== -->
+        <section id="view-analitica" class="hidden flex-1 min-h-0 flex-col w-full overflow-y-auto custom-scroll p-3 sm:p-5 space-y-4">
+
+          <!-- Cabecera de analítica + filtro de alcance + descarga Excel -->
+          <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold text-slate-900">Analítica y Viabilidad Semanal</h2>
+              <p class="text-xs text-slate-500">Rendimiento en tiempo real (Lunes a Domingo). Cada venta cobrada en Caja actualiza estos indicadores al instante.</p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+                <button type="button" data-analytics-scope="todas" class="analytics-scope-btn px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Consolidado (Ambas Sedes)</button>
+                <button type="button" data-analytics-scope="centro" class="analytics-scope-btn px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Sede Centro</button>
+                <button type="button" data-analytics-scope="norte" class="analytics-scope-btn px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Sede Norte</button>
+              </div>
+              <button id="download-excel-btn" type="button" class="px-3.5 py-2 rounded-xl bg-brand bg-brand-hover text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-brand transition-all">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                <span>Descargar Excel Mensual (.csv)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 Tarjetas KPI de Viabilidad -->
+          <div id="analytics-kpis" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5"></div>
+
+          <!-- Fila principal de gráficos: Venta Bruta Semanal + Top 5 Productos -->
+          <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+
+            <!-- Gráfico 1: Venta Bruta Semanal (Lun-Dom) -->
+            <div class="xl:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col gap-3">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-extrabold text-slate-900">Venta Bruta Semanal (Lun–Dom)</h3>
+                  <p class="text-[11px] text-slate-500">Comparativa diaria por sucursal</p>
+                </div>
+                <div class="inline-flex self-start sm:self-auto bg-slate-100 p-1 rounded-xl border border-slate-200/60">
+                  <button id="chart-weekly-usd" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all">Venta Bruta (USD)</button>
+                  <button id="chart-weekly-count" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all">Cantidad de Ventas</button>
+                </div>
+              </div>
+              <div class="relative h-[270px] w-full">
+                <canvas id="canvas-weekly-sales"></canvas>
+              </div>
+            </div>
+
+            <!-- Gráfico 2: Top 5 Productos Más Vendidos -->
+            <div class="xl:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col gap-3">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-extrabold text-slate-900">Top 5 Productos Más Vendidos</h3>
+                  <p class="text-[11px] text-slate-500">Líderes de rotación e ingresos de la semana</p>
+                </div>
+                <div class="inline-flex self-start sm:self-auto bg-slate-100 p-1 rounded-xl border border-slate-200/60">
+                  <button id="chart-top-usd" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all">Por Ingresos (USD)</button>
+                  <button id="chart-top-vol" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all">Por Volumen (Und / Kg)</button>
+                </div>
+              </div>
+              <div class="relative h-[270px] w-full">
+                <canvas id="canvas-top-products"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Gráfico 3: Distribución por Método de Pago + Resumen numérico -->
+          <div class="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 class="text-sm font-extrabold text-slate-900">Distribución por Método de Pago</h3>
+                <p class="text-[11px] text-slate-500">Composición de caja semanal convertida a USD equivalente + montos originales recibidos</p>
+              </div>
+              <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-soft text-brand-dark text-[11px] font-bold">
+                <i data-lucide="mail-check" class="w-3.5 h-3.5"></i>
+                <span>Cierre mensual automático a duena@mascotas.com</span>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+              <div class="lg:col-span-5 relative h-[230px] flex items-center justify-center">
+                <canvas id="canvas-payment-methods"></canvas>
+              </div>
+              <div id="payment-breakdown-list" class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================== -->
+        <!-- VISTA 3: INVENTARIO (Autonomía total del comercio)          -->
+        <!-- =========================================================== -->
+        <section id="view-inventario" class="hidden flex-1 min-h-0 flex-col w-full p-3 sm:p-4 overflow-hidden">
+          <div class="flex-1 min-h-0 bg-white border border-slate-200/80 rounded-2xl shadow-sm flex flex-col overflow-hidden">
+
+            <!-- Barra de controles de inventario -->
+            <div class="p-4 border-b border-slate-100 space-y-3 shrink-0">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div>
+                  <h2 class="text-base font-extrabold text-slate-900">Gestión de Inventario Multisede</h2>
+                  <p class="text-xs text-slate-500">Define precios anclados a USD o congelados en Bs, sube fotos y repón existencias por sede.</p>
+                </div>
+                <button id="new-product-btn" type="button" class="self-start sm:self-auto px-3.5 py-2 rounded-xl bg-brand bg-brand-hover text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-brand transition-all">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                  <span>Nuevo Producto</span>
+                </button>
+              </div>
+
+              <div class="flex flex-col lg:flex-row gap-2">
+                <div class="relative flex-1">
+                  <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                  <input id="inv-search-input" type="text" placeholder="Buscar en inventario (tolerante a errores y sin acentos)..." class="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl ring-brand" />
+                </div>
+
+                <div class="flex items-center gap-2 flex-wrap">
+                  <select id="inv-branch-filter" class="px-3 py-2 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 ring-brand">
+                    <option value="todas">Todas las sedes</option>
+                    <option value="centro">Sede Centro</option>
+                    <option value="norte">Sede Norte</option>
+                  </select>
+
+                  <select id="inv-price-mode-filter" class="px-3 py-2 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 ring-brand">
+                    <option value="todos">Precio: Todos</option>
+                    <option value="USD">Anclados a USD</option>
+                    <option value="BS">Precio Fijo Bs</option>
+                  </select>
+
+                  <button id="inv-lowstock-btn" type="button" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-800 inline-flex items-center gap-1.5 transition-colors">
+                    <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
+                    <span>Solo stock bajo</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tabla de inventario -->
+            <div id="inv-table-wrap" class="flex-1 min-h-0 overflow-auto custom-scroll p-4 bg-[#f9fafb]"></div>
+          </div>
+        </section>
+
+        <!-- =========================================================== -->
+        <!-- VISTA 4: HISTORIAL DE VENTAS (Trazabilidad y Auditoría)     -->
+        <!-- =========================================================== -->
+        <section id="view-ventas" class="hidden flex-1 min-h-0 flex-col w-full p-3 sm:p-4 overflow-hidden">
+          <div class="flex-1 min-h-0 bg-white border border-slate-200/80 rounded-2xl shadow-sm flex flex-col overflow-hidden">
+
+            <div class="p-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shrink-0">
+              <div>
+                <h2 class="text-base font-extrabold text-slate-900">Historial de Ventas y Auditoría</h2>
+                <p class="text-xs text-slate-500">Trazabilidad por cajero, dispositivo emisor, tasa congelada y estado de sincronización.</p>
+              </div>
+
+              <div class="flex items-center gap-2 flex-wrap">
+                <select id="sales-branch-filter" class="px-3 py-2 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 ring-brand">
+                  <option value="todas">Sede: Todas</option>
+                  <option value="centro">Sede Centro</option>
+                  <option value="norte">Sede Norte</option>
+                </select>
+
+                <select id="sales-cashier-filter" class="px-3 py-2 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 ring-brand">
+                  <option value="todos">Cajero: Todos</option>
+                  <option value="María Dueña">María Dueña</option>
+                  <option value="Ana Gómez">Ana Gómez</option>
+                  <option value="Luis Rojas">Luis Rojas</option>
+                </select>
+
+                <select id="sales-sync-filter" class="px-3 py-2 text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl text-slate-700 ring-brand">
+                  <option value="todas">Sync: Todas</option>
+                  <option value="pendiente">Solo Pendientes</option>
+                  <option value="sincronizado">Solo Sincronizadas</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="sales-history-body" class="flex-1 min-h-0 overflow-y-auto custom-scroll p-4 space-y-2.5 bg-[#f9fafb]"></div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- =============================================================== -->
+  <!-- MODALES (Sin alert() ni confirm())                              -->
+  <!-- =============================================================== -->
+
+  <!-- Modal 1: Editar Tasas BCV y Paralela -->
+  <div id="modal-rates" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900">Actualizar Tasas del Día</h3>
+          <p class="text-[11px] text-slate-500">Los ítems con <strong>Bs Fijo</strong> permanecerán congelados.</p>
+        </div>
+        <button type="button" data-close-modal="modal-rates" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label for="modal-rate-bcv" class="block text-xs font-bold text-slate-600 mb-1">Tasa BCV (Bs por USD)</label>
+          <input id="modal-rate-bcv" type="number" step="0.01" min="0.01" class="w-full px-3 py-2 text-sm font-extrabold border border-slate-200 rounded-xl ring-brand" />
+        </div>
+        <div>
+          <label for="modal-rate-par" class="block text-xs font-bold text-slate-600 mb-1">Tasa Paralela (Bs por USD)</label>
+          <input id="modal-rate-par" type="number" step="0.01" min="0.01" class="w-full px-3 py-2 text-sm font-extrabold border border-slate-200 rounded-xl ring-brand" />
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-1">
+        <button type="button" data-close-modal="modal-rates" class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button id="save-rates-btn" type="button" class="px-4 py-2 rounded-xl bg-brand bg-brand-hover text-white text-xs font-bold shadow-brand">Guardar y recalcular</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Cambio de Turno con PIN -->
+  <div id="modal-shift" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900">Cambiar Turno (PIN)</h3>
+          <p class="text-[11px] text-slate-500">La cola de ventas pendientes se conserva intacta.</p>
+        </div>
+        <button type="button" data-close-modal="modal-shift" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div id="shift-user-cards" class="space-y-2"></div>
+
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <label for="shift-pin-input" class="text-xs font-bold text-slate-700">PIN de 4 dígitos</label>
+          <span class="text-[10px] font-semibold text-slate-400">Demo: 0000 · 1111 · 2222</span>
+        </div>
+        <input id="shift-pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" class="w-full px-3 py-2.5 text-center text-base tracking-[0.45em] font-extrabold bg-slate-50 border border-slate-200 rounded-xl ring-brand" />
+        <p id="shift-pin-error" class="hidden text-[11px] font-semibold text-rose-600"></p>
+      </div>
+
+      <div class="flex items-center justify-end gap-2">
+        <button type="button" data-close-modal="modal-shift" class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button id="confirm-shift-btn" type="button" class="px-4 py-2 rounded-xl bg-brand bg-brand-hover text-white text-xs font-bold shadow-brand">Ingresar turno</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Crear / Editar Producto (con Precio USD vs Bs Fijo + Foto + Costo) -->
+  <div id="modal-product" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <h3 id="product-modal-title" class="text-sm font-extrabold text-slate-900">Nuevo Producto</h3>
+        <button type="button" data-close-modal="modal-product" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-200/70">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto custom-scroll space-y-4">
+        <!-- Foto + Nombre y SKU -->
+        <div class="flex flex-col sm:flex-row gap-4 items-start">
+          <div class="flex flex-col items-center gap-2 shrink-0">
+            <div id="pm-photo-preview" class="w-24 h-24 rounded-2xl border border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center"></div>
+            <label class="cursor-pointer px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-[11px] font-bold text-slate-700 inline-flex items-center gap-1">
+              <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+              <span>Subir foto</span>
+              <input id="pm-photo-input" type="file" accept="image/*" class="hidden" />
+            </label>
+          </div>
+
+          <div class="flex-1 w-full space-y-2.5">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Nombre del producto o servicio</label>
+              <input id="pm-nombre" type="text" placeholder="Ej. Copia B/N Carta o Collar Nylon" class="w-full px-3 py-2 text-xs font-semibold border border-slate-200 rounded-xl ring-brand" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">SKU / Código</label>
+                <input id="pm-sku" type="text" placeholder="Ej. SRV-004" class="w-full px-3 py-2 text-xs font-mono font-semibold border border-slate-200 rounded-xl ring-brand" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-1">Categoría</label>
+                <select id="pm-categoria" class="w-full px-3 py-2 text-xs font-semibold border border-slate-200 rounded-xl ring-brand bg-white">
+                  <option value="Alimentos">Alimentos</option>
+                  <option value="Accesorios">Accesorios</option>
+                  <option value="Higiene">Higiene</option>
+                  <option value="Servicios">Servicios</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tipo y Unidad -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Tipo de artículo</label>
+            <select id="pm-tipo" class="w-full px-3 py-2 text-xs font-semibold border border-slate-200 rounded-xl ring-brand bg-white">
+              <option value="fisico">Físico (unidad / paquete)</option>
+              <option value="granel">A granel (decimales kg)</option>
+              <option value="servicio">Servicio (sin stock)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Unidad de venta</label>
+            <select id="pm-unidad" class="w-full px-3 py-2 text-xs font-semibold border border-slate-200 rounded-xl ring-brand bg-white">
+              <option value="und">und</option>
+              <option value="kg">kg</option>
+              <option value="paquete">paquete</option>
+              <option value="servicio">servicio</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Selector explícito del Modo de Precio: Anclado USD vs Precio Fijo Bs -->
+        <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 space-y-3">
+          <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Modo de Precio</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button id="pm-mode-usd" type="button" class="p-2.5 rounded-xl border text-left transition-all">
+              <div class="text-xs font-extrabold flex items-center gap-1.5">
+                <i data-lucide="dollar-sign" class="w-3.5 h-3.5"></i>
+                <span>Anclado a USD</span>
+              </div>
+              <p class="text-[10px] opacity-80 mt-0.5">Sigue automáticamente la tasa del día</p>
+            </button>
+
+            <button id="pm-mode-bs" type="button" class="p-2.5 rounded-xl border text-left transition-all">
+              <div class="text-xs font-extrabold flex items-center gap-1.5">
+                <i data-lucide="pin" class="w-3.5 h-3.5"></i>
+                <span>Precio Fijo en Bs</span>
+              </div>
+              <p class="text-[10px] opacity-80 mt-0.5">Congelado en bolívares (ideal servicios/copias)</p>
+            </button>
+          </div>
+
+          <!-- Inputs de precio y costo -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div id="pm-wrap-usd">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Precio de venta (USD)</label>
+              <input id="pm-precio-usd" type="number" step="0.01" min="0" placeholder="0.00" class="w-full px-3 py-2 text-sm font-extrabold bg-white border border-slate-200 rounded-xl ring-brand" />
+            </div>
+            <div id="pm-wrap-bs" class="hidden">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Precio fijo congelado (Bs)</label>
+              <input id="pm-precio-bs" type="number" step="0.50" min="0" placeholder="0.00" class="w-full px-3 py-2 text-sm font-extrabold bg-white border border-slate-200 rounded-xl ring-brand" />
+            </div>
+
+            <div id="pm-wrap-costo">
+              <label class="block text-[11px] font-bold text-slate-600 mb-1">Costo unitario USD (solo admin)</label>
+              <input id="pm-costo-usd" type="number" step="0.01" min="0" placeholder="0.00" class="w-full px-3 py-2 text-sm font-bold bg-white border border-slate-200 rounded-xl ring-brand" />
+            </div>
+          </div>
+
+          <!-- Vista previa en vivo en ambas monedas -->
+          <div id="pm-price-preview" class="rounded-xl bg-white border border-slate-200/90 px-3 py-2 text-[11px] flex items-center justify-between gap-2"></div>
+        </div>
+
+        <!-- Stock inicial (visible si no es servicio) -->
+        <div id="pm-stock-section" class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Stock Sede Centro</label>
+            <input id="pm-stock-centro" type="number" step="0.5" min="0" class="w-full px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl ring-brand" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Stock Sede Norte</label>
+            <input id="pm-stock-norte" type="number" step="0.5" min="0" class="w-full px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl ring-brand" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-600 mb-1">Stock mínimo</label>
+            <input id="pm-stock-min" type="number" step="0.5" min="0" class="w-full px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl ring-brand" />
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+        <button type="button" data-close-modal="modal-product" class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200/70">Cancelar</button>
+        <button id="save-product-btn" type="button" class="px-4 py-2 rounded-xl bg-brand bg-brand-hover text-white text-xs font-bold shadow-brand">Guardar producto</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Reponer Stock -->
+  <div id="modal-restock" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900">Reponer Stock</h3>
+          <p id="restock-prod-label" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" data-close-modal="modal-restock" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Sucursal destino</label>
+          <select id="restock-branch" class="w-full px-3 py-2 text-xs font-bold border border-slate-200 rounded-xl ring-brand bg-white">
+            <option value="centro">Sede Centro</option>
+            <option value="norte">Sede Norte</option>
+          </select>
+        </div>
+        <div>
+          <label id="restock-qty-label" class="block text-xs font-bold text-slate-600 mb-1">Cantidad a sumar</label>
+          <input id="restock-qty" type="number" step="0.5" min="0.5" value="20" class="w-full px-3 py-2 text-sm font-extrabold border border-slate-200 rounded-xl ring-brand" />
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2">
+        <button type="button" data-close-modal="modal-restock" class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button id="confirm-restock-btn" type="button" class="px-4 py-2 rounded-xl bg-brand bg-brand-hover text-white text-xs font-bold shadow-brand">Sumar existencias</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 5: Recibo / Nota de Entrega -->
+  <div id="modal-receipt" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+        <span class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+          <i data-lucide="receipt-text" class="w-4 h-4 text-brand"></i>
+          Recibo / Nota de Entrega
+        </span>
+        <button type="button" data-close-modal="modal-receipt" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-200/70">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div id="receipt-printable" class="p-5 overflow-y-auto custom-scroll text-xs space-y-3"></div>
+      <div class="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2">
+        <button type="button" data-close-modal="modal-receipt" class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200/70">Cerrar</button>
+        <button id="print-receipt-btn" type="button" class="px-4 py-2 rounded-xl bg-brand bg-brand-hover text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-brand">
+          <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+          <span>Imprimir recibo</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 6: Confirmar Anulación -->
+  <div id="modal-void" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-sm p-5 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+          <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-sm font-extrabold text-slate-900">¿Anular esta venta?</h3>
+          <p class="text-xs text-slate-500 mt-1">La factura pasará a estado <strong>ANULADA</strong>, se devolverá el stock a la sucursal y se recalcularán los gráficos y KPIs al instante.</p>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2">
+        <button type="button" data-close-modal="modal-void" class="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button id="confirm-void-btn" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Sí, anular venta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contenedor de notificaciones Toast -->
+  <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- =============================================================== -->
+  <!-- LÓGICA COMPLETA EN JAVASCRIPT PURO                              -->
+  <!-- =============================================================== -->
+  <script>
+    /**
+     * =================================================================
+     * 1. CONFIGURACIÓN DE TEMAS, SEDES, USUARIOS Y MÉTODOS DE PAGO
+     * =================================================================
+     */
+    const THEMES = {
+      esmeralda: { name: 'Esmeralda',     brand: '#059669', hover: '#047857', soft: '#ecfdf5', border: '#a7f3d0', text: '#065f46', shadow: 'rgba(5, 150, 105, 0.24)' },
+      coral:     { name: 'Naranja Coral', brand: '#f97316', hover: '#ea580c', soft: '#fff7ed', border: '#fed7aa', text: '#9a3412', shadow: 'rgba(249, 115, 22, 0.26)' },
+      indigo:    { name: 'Índigo',        brand: '#4f46e5', hover: '#4338ca', soft: '#eef2ff', border: '#c7d2fe', text: '#3730a3', shadow: 'rgba(79, 70, 229, 0.24)' },
+      rosa:      { name: 'Rosa',          brand: '#e11d48', hover: '#be123c', soft: '#fff1f2', border: '#fecdd3', text: '#9f1239', shadow: 'rgba(225, 29, 72, 0.24)' },
+      grafito:   { name: 'Grafito',       brand: '#334155', hover: '#1e293b', soft: '#f1f5f9', border: '#cbd5e1', text: '#1e293b', shadow: 'rgba(51, 65, 85, 0.24)' }
+    };
+
+    const BRANCHES = {
+      centro: { id: 'centro', nombre: 'Sede Centro', dispositivo: 'Laptop Caja Centro' },
+      norte:  { id: 'norte',  nombre: 'Sede Norte',  dispositivo: 'Laptop Caja Norte' }
+    };
+
+    const USERS = [
+      { id: 'u-admin', nombre: 'María Dueña', initials: 'MD', rol: 'admin',  sucursalId: null,     pin: '0000', desc: 'Admin · Acceso a ambas sedes' },
+      { id: 'u-ana',   nombre: 'Ana Gómez',   initials: 'AG', rol: 'cajero', sucursalId: 'centro', pin: '1111', desc: 'Cajero · Fija en Sede Centro' },
+      { id: 'u-luis',  nombre: 'Luis Rojas',  initials: 'LR', rol: 'cajero', sucursalId: 'norte',  pin: '2222', desc: 'Cajero · Fijo en Sede Norte' }
+    ];
+
+    const PAYMENT_METHODS = {
+      efectivo_usd: { label: 'Efectivo USD', moneda: 'USD', color: '#10b981' },
+      pago_movil:   { label: 'Pago Móvil',   moneda: 'BS',  color: '#3b82f6' },
+      punto:        { label: 'Punto Venta',  moneda: 'BS',  color: '#8b5cf6' },
+      zelle:        { label: 'Zelle',        moneda: 'USD', color: '#f59e0b' },
+      efectivo_bs:  { label: 'Efectivo Bs',  moneda: 'BS',  color: '#64748b' }
+    };
+
+    const CATEGORIES = ['Todos', 'Alimentos', 'Accesorios', 'Higiene', 'Servicios'];
+    const WEEK_DAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    // Día actual de referencia para nuevas ventas (Miércoles = 2, coincidente con la semana demo)
+    const TODAY_DAY_INDEX = 2;
+
+    /**
+     * =================================================================
+     * 2. GENERADOR DE VISUALES SVG LIMPIOS PARA EL CATÁLOGO
+     * =================================================================
+     */
+    function buildProductSvg(kind, bgA, bgB, accent) {
+      const shapes = {
+        dog_food: `<rect x="64" y="28" width="72" height="86" rx="14" fill="#fff" stroke="${accent}" stroke-width="3"/><path d="M72 28 L78 16 H122 L128 28 Z" fill="${accent}"/><circle cx="100" cy="64" r="18" fill="${bgA}"/><circle cx="94" cy="59" r="3.2" fill="${accent}"/><circle cx="106" cy="59" r="3.2" fill="${accent}"/><circle cx="89" cy="66" r="2.8" fill="${accent}"/><circle cx="111" cy="66" r="2.8" fill="${accent}"/><ellipse cx="100" cy="70" rx="6.5" ry="5" fill="${accent}"/><rect x="78" y="92" width="44" height="8" rx="4" fill="${accent}" opacity="0.22"/>`,
+        cat_food: `<rect x="64" y="28" width="72" height="86" rx="14" fill="#fff" stroke="${accent}" stroke-width="3"/><path d="M72 28 L76 16 H124 L128 28 Z" fill="${accent}"/><path d="M84 56 L88 45 L95 52 H105 L112 45 L116 56 C118 67 110 77 100 77 C90 77 82 67 84 56 Z" fill="${bgA}" stroke="${accent}" stroke-width="2.5"/><circle cx="95" cy="63" r="2" fill="${accent}"/><circle cx="105" cy="63" r="2" fill="${accent}"/><rect x="78" y="92" width="44" height="8" rx="4" fill="${accent}" opacity="0.22"/>`,
+        puppy_food: `<rect x="66" y="30" width="68" height="84" rx="14" fill="#fff" stroke="${accent}" stroke-width="3"/><path d="M74 30 L80 18 H120 L126 30 Z" fill="${accent}"/><path d="M82 68 H118 L113 84 H87 Z" fill="${accent}" opacity="0.85"/><circle cx="91" cy="60" r="5" fill="${accent}" opacity="0.45"/><circle cx="100" cy="56" r="5.5" fill="${accent}" opacity="0.7"/><circle cx="109" cy="60" r="5" fill="${accent}" opacity="0.45"/>`,
+        collar: `<ellipse cx="100" cy="68" rx="42" ry="23" fill="none" stroke="${accent}" stroke-width="11"/><ellipse cx="100" cy="68" rx="42" ry="23" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="6 6"/><rect x="91" y="84" width="18" height="14" rx="4" fill="#f59e0b" stroke="#fff" stroke-width="2"/><circle cx="100" cy="103" r="7.5" fill="#fbbf24" stroke="#fff" stroke-width="2"/>`,
+        leash: `<rect x="52" y="42" width="56" height="44" rx="16" fill="${accent}"/><rect x="64" y="54" width="22" height="20" rx="8" fill="#fff"/><path d="M108 64 C132 64 134 94 148 92" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round"/><circle cx="150" cy="92" r="6" fill="#f59e0b"/>`,
+        bed: `<ellipse cx="100" cy="78" rx="54" ry="28" fill="${accent}" opacity="0.24"/><path d="M46 72 C46 50 70 42 100 42 C130 42 154 50 154 72 C154 90 132 100 100 100 C68 100 46 90 46 72 Z" fill="${accent}"/><ellipse cx="100" cy="73" rx="38" ry="17" fill="#fff" opacity="0.92"/><ellipse cx="100" cy="75" rx="28" ry="11" fill="${bgA}"/>`,
+        bottle: `<rect x="82" y="34" width="36" height="78" rx="12" fill="#fff" stroke="${accent}" stroke-width="3"/><rect x="88" y="20" width="24" height="14" rx="4" fill="${accent}"/><path d="M84 74 Q100 66 116 74 V100 Q100 108 84 100 Z" fill="${accent}" opacity="0.28"/>`,
+        bag: `<path d="M68 44 H132 L138 110 H62 Z" fill="#fff" stroke="${accent}" stroke-width="3" stroke-linejoin="round"/><path d="M84 44 V34 C84 25 116 25 116 34 V44" fill="none" stroke="${accent}" stroke-width="4" stroke-linecap="round"/><circle cx="100" cy="76" r="14" fill="${bgA}"/><circle cx="95" cy="73" r="2.5" fill="${accent}"/><circle cx="105" cy="73" r="2.5" fill="${accent}"/><ellipse cx="100" cy="80" rx="5" ry="3.8" fill="${accent}"/>`,
+        shampoo: `<rect x="76" y="38" width="48" height="74" rx="14" fill="#fff" stroke="${accent}" stroke-width="3"/><rect x="88" y="22" width="24" height="16" rx="4" fill="${accent}"/><path d="M100 22 V15 H118" stroke="${accent}" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M100 60 C107 69 109 74 109 79 C109 84 105 88 100 88 C95 88 91 84 91 79 C91 74 93 69 100 60 Z" fill="${accent}"/>`,
+        litter: `<rect x="62" y="30" width="76" height="84" rx="12" fill="#fff" stroke="${accent}" stroke-width="3"/><rect x="74" y="20" width="52" height="12" rx="4" fill="${accent}"/><circle cx="88" cy="64" r="4" fill="${accent}" opacity="0.5"/><circle cx="102" cy="58" r="5" fill="${accent}" opacity="0.75"/><circle cx="114" cy="68" r="4" fill="${accent}" opacity="0.5"/><circle cx="96" cy="77" r="4.5" fill="${accent}" opacity="0.4"/>`,
+        brush: `<ellipse cx="96" cy="52" rx="30" ry="20" fill="${accent}"/><ellipse cx="96" cy="52" rx="22" ry="13" fill="#fff" opacity="0.92"/><line x1="84" y1="48" x2="108" y2="48" stroke="${accent}" stroke-width="2.5" stroke-dasharray="3 4"/><line x1="82" y1="54" x2="110" y2="54" stroke="${accent}" stroke-width="2.5" stroke-dasharray="3 4"/><rect x="90" y="70" width="12" height="40" rx="6" fill="#334155"/>`,
+        nails: `<circle cx="100" cy="66" r="36" fill="#fff" stroke="${accent}" stroke-width="3"/><path d="M84 52 L116 82 M116 52 L84 82" stroke="${accent}" stroke-width="4.5" stroke-linecap="round"/><circle cx="84" cy="52" r="7" fill="${bgA}" stroke="${accent}" stroke-width="2.5"/><circle cx="116" cy="52" r="7" fill="${bgA}" stroke="${accent}" stroke-width="2.5"/>`,
+        paw_wash: `<circle cx="100" cy="68" r="36" fill="#fff" stroke="${accent}" stroke-width="3"/><circle cx="90" cy="60" r="5" fill="${accent}"/><circle cx="100" cy="55" r="5.5" fill="${accent}"/><circle cx="110" cy="60" r="5" fill="${accent}"/><ellipse cx="100" cy="75" rx="11" ry="8.5" fill="${accent}"/><circle cx="136" cy="40" r="6" fill="${accent}" opacity="0.4"/><circle cx="64" cy="92" r="5" fill="${accent}" opacity="0.4"/>`,
+        grooming: `<circle cx="100" cy="66" r="36" fill="#fff" stroke="${accent}" stroke-width="3"/><path d="M88 56 L114 84 M112 56 L86 84" stroke="${accent}" stroke-width="3.5" stroke-linecap="round"/><circle cx="86" cy="54" r="7" fill="${bgA}" stroke="${accent}" stroke-width="2.5"/><circle cx="114" cy="54" r="7" fill="${bgA}" stroke="${accent}" stroke-width="2.5"/><circle cx="138" cy="36" r="5" fill="${accent}" opacity="0.4"/>`
+      };
+      return `
+        <svg viewBox="0 0 200 132" class="w-full h-full object-cover" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="grad-${kind}-${accent.slice(1)}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="${bgA}" />
+              <stop offset="100%" stop-color="${bgB}" />
+            </linearGradient>
+          </defs>
+          <rect width="200" height="132" fill="url(#grad-${kind}-${accent.slice(1)})" />
+          <circle cx="28" cy="24" r="24" fill="#ffffff" opacity="0.35" />
+          <circle cx="176" cy="110" r="28" fill="#ffffff" opacity="0.28" />
+          ${shapes[kind] || shapes.dog_food}
+        </svg>
+      `;
+    }
+
+    /**
+     * =================================================================
+     * 3. ESTADO GLOBAL DE LA APLICACIÓN (14 PRODUCTOS + HISTÓRICO LUN-DOM)
+     * =================================================================
+     */
+    const state = {
+      activeTheme: 'esmeralda',
+      activeView: 'caja',          // caja | analitica | inventario | ventas
+      activeBranch: 'centro',      // centro | norte
+      activeUserId: 'u-admin',
+      rates: { bcv: 55.00, paralela: 62.00 },
+      chargeRateType: 'bcv',       // bcv | paralela
+      isOffline: false,
+
+      // Filtros de Caja
+      posFormat: 'cards',          // cards | table
+      posSearch: '',
+      posCategory: 'Todos',
+
+      // Filtros de Analítica
+      analyticsScope: 'todas',     // todas | centro | norte
+      weeklyChartMode: 'usd',      // usd | count
+      topChartMode: 'usd',         // usd | vol
+      // Referencia semana anterior para badges de variación %
+      prevWeekRef: {
+        todas:  { usd: 392.40, marginUsd: 162.80, count: 16 },
+        centro: { usd: 238.10, marginUsd: 98.40,  count: 10 },
+        norte:  { usd: 154.30, marginUsd: 64.40,  count: 6 }
+      },
+
+      // Filtros de Inventario
+      invSearch: '',
+      invBranchFilter: 'todas',
+      invPriceModeFilter: 'todos',
+      invOnlyLowStock: false,
+
+      // Filtros de Historial de Ventas
+      salesBranchFilter: 'todas',
+      salesCashierFilter: 'todos',
+      salesSyncFilter: 'todas',
+
+      // Carrito y pagos
+      cart: [],                    // [{ productId, qty }]
+      customerName: '',
+      customerDoc: '',
+      payMode: 'simple',           // simple | mixto
+      simpleMethod: 'efectivo_usd',
+      simpleReceived: '',
+      simpleRef: '',
+      mixedPayments: [
+        { id: 'mp1', metodo: 'efectivo_usd', monto: '', referencia: '' },
+        { id: 'mp2', metodo: 'pago_movil',   monto: '', referencia: '' }
+      ],
+
+      // Estado de modales
+      shiftSelectedUserId: 'u-admin',
+      editingProductId: null,
+      pmPriceMode: 'USD',
+      pmTempPhoto: null,
+      quickUploadProductId: null,
+      restockProductId: null,
+      voidSaleId: null,
+
+      // 14 Productos realistas (11 Anclados a USD + 3 Precio Fijo en Bs)
+      products: [
+        {
+          id: 'p1', sku: 'ALI-001', nombre: 'Perrarina Perro Adulto (granel)',
+          categoria: 'Alimentos', tipo: 'granel', unidad: 'kg', paso: 0.5,
+          monedaPrecio: 'USD', precioUsd: 4.50, precioBsFijo: null, costoUsd: 2.65,
+          stock: { centro: { actual: 42.5, minimo: 10 }, norte: { actual: 21.0, minimo: 10 } },
+          svg: buildProductSvg('dog_food', '#ecfdf5', '#d1fae5', '#059669'), imagenData: null
+        },
+        {
+          id: 'p2', sku: 'ALI-002', nombre: 'Alimento Gato Adulto (granel)',
+          categoria: 'Alimentos', tipo: 'granel', unidad: 'kg', paso: 0.5,
+          monedaPrecio: 'USD', precioUsd: 5.20, precioBsFijo: null, costoUsd: 3.10,
+          stock: { centro: { actual: 28.0, minimo: 8 }, norte: { actual: 6.5, minimo: 8 } },
+          svg: buildProductSvg('cat_food', '#fef3c7', '#fde68a', '#d97706'), imagenData: null
+        },
+        {
+          id: 'p3', sku: 'ALI-003', nombre: 'Alimento Cachorro Premium (granel)',
+          categoria: 'Alimentos', tipo: 'granel', unidad: 'kg', paso: 0.5,
+          monedaPrecio: 'USD', precioUsd: 5.80, precioBsFijo: null, costoUsd: 3.55,
+          stock: { centro: { actual: 4.0, minimo: 8 }, norte: { actual: 16.5, minimo: 8 } },
+          svg: buildProductSvg('puppy_food', '#ffedd5', '#fed7aa', '#ea580c'), imagenData: null
+        },
+        {
+          id: 'p4', sku: 'ALI-004', nombre: 'Alimento Gato Esterilizado (granel)',
+          categoria: 'Alimentos', tipo: 'granel', unidad: 'kg', paso: 0.5,
+          monedaPrecio: 'USD', precioUsd: 6.40, precioBsFijo: null, costoUsd: 3.95,
+          stock: { centro: { actual: 15.0, minimo: 6 }, norte: { actual: 11.5, minimo: 6 } },
+          svg: buildProductSvg('cat_food', '#f3e8ff', '#e9d5ff', '#7c3aed'), imagenData: null
+        },
+        {
+          id: 'p5', sku: 'ACC-001', nombre: 'Collar Nylon Azul Talla M',
+          categoria: 'Accesorios', tipo: 'fisico', unidad: 'und', paso: 1,
+          monedaPrecio: 'USD', precioUsd: 8.00, precioBsFijo: null, costoUsd: 4.10,
+          stock: { centro: { actual: 16, minimo: 5 }, norte: { actual: 9, minimo: 5 } },
+          svg: buildProductSvg('collar', '#eff6ff', '#dbeafe', '#2563eb'), imagenData: null
+        },
+        {
+          id: 'p6', sku: 'ACC-002', nombre: 'Correa Retráctil 5m Reforzada',
+          categoria: 'Accesorios', tipo: 'fisico', unidad: 'und', paso: 1,
+          monedaPrecio: 'USD', precioUsd: 14.50, precioBsFijo: null, costoUsd: 8.20,
+          stock: { centro: { actual: 7, minimo: 4 }, norte: { actual: 3, minimo: 4 } },
+          svg: buildProductSvg('leash', '#eef2ff', '#e0e7ff', '#4f46e5'), imagenData: null
+        },
+        {
+          id: 'p7', sku: 'ACC-003', nombre: 'Cama Cojín Acolchada Mediana',
+          categoria: 'Accesorios', tipo: 'fisico', unidad: 'und', paso: 1,
+          monedaPrecio: 'USD', precioUsd: 25.00, precioBsFijo: null, costoUsd: 14.00,
+          stock: { centro: { actual: 2, minimo: 4 }, norte: { actual: 6, minimo: 4 } },
+          svg: buildProductSvg('bed', '#fdf2f8', '#fce7f3', '#db2777'), imagenData: null
+        },
+        {
+          id: 'p8', sku: 'ACC-004', nombre: 'Bebedero Portátil de Paseo',
+          categoria: 'Accesorios', tipo: 'fisico', unidad: 'und', paso: 1,
+          monedaPrecio: 'USD', precioUsd: 9.50, precioBsFijo: null, costoUsd: 5.00,
+          stock: { centro: { actual: 11, minimo: 4 }, norte: { actual: 8, minimo: 4 } },
+          svg: buildProductSvg('bottle', '#ecfeff', '#cffafe', '#0284c7'), imagenData: null
+        },
+        {
+          id: 'p9', sku: 'ACC-005', nombre: 'Bolsa Reutilizable Mascotas',
+          categoria: 'Accesorios', tipo: 'fisico', unidad: 'und', paso: 1,
+          monedaPrecio: 'BS', precioUsd: null, precioBsFijo: 45.00, costoUsd: 0.35,
+          stock: { centro: { actual: 34, minimo: 10 }, norte: { actual: 26, minimo: 10 } },
+          svg: buildProductSvg('bag', '#e0e7ff', '#c7d2fe', '#4338ca'), imagenData: null
+        },
+        {
+          id: 'p10', sku: 'HIG-001', nombre: 'Jabón y Champú Antipulgas 500ml',
+          categoria: 'Higiene', tipo: 'fisico', unidad: 'und', paso: 1,
+          monedaPrecio: 'USD', precioUsd: 6.50, precioBsFijo: null, costoUsd: 3.40,
+          stock: { centro: { actual: 18, minimo: 6 }, norte: { actual: 12, minimo: 6 } },
+          svg: buildProductSvg('shampoo', '#ecfeff', '#cffafe', '#0891b2'), imagenData: null
+        },
+        {
+          id: 'p11', sku: 'HIG-002', nombre: 'Arena Sanitaria Aglomerante 5 kg',
+          categoria: 'Higiene', tipo: 'fisico', unidad: 'paquete', paso: 1,
+          monedaPrecio: 'USD', precioUsd: 7.80, precioBsFijo: null, costoUsd: 4.40,
+          stock: { centro: { actual: 14, minimo: 5 }, norte: { actual: 4, minimo: 5 } },
+          svg: buildProductSvg('litter', '#f1f5f9', '#e2e8f0', '#475569'), imagenData: null
+        },
+        {
+          id: 'p12', sku: 'HIG-003', nombre: 'Cepillo Deslanador Mascotas',
+          categoria: 'Higiene', tipo: 'fisico', unidad: 'und', paso: 1,
+          monedaPrecio: 'USD', precioUsd: 9.20, precioBsFijo: null, costoUsd: 4.80,
+          stock: { centro: { actual: 9, minimo: 3 }, norte: { actual: 7, minimo: 3 } },
+          svg: buildProductSvg('brush', '#f0fdf4', '#dcfce7', '#16a34a'), imagenData: null
+        },
+        {
+          id: 'p13', sku: 'SRV-001', nombre: 'Corte de Uñas Express',
+          categoria: 'Servicios', tipo: 'servicio', unidad: 'servicio', paso: 1,
+          monedaPrecio: 'BS', precioUsd: null, precioBsFijo: 110.00, costoUsd: 0.40,
+          stock: { centro: { actual: 999, minimo: 0 }, norte: { actual: 999, minimo: 0 } },
+          svg: buildProductSvg('nails', '#fef3c7', '#fde68a', '#b45309'), imagenData: null
+        },
+        {
+          id: 'p14', sku: 'SRV-002', nombre: 'Baño Rápido de Patas',
+          categoria: 'Servicios', tipo: 'servicio', unidad: 'servicio', paso: 1,
+          monedaPrecio: 'BS', precioUsd: null, precioBsFijo: 250.00, costoUsd: 1.00,
+          stock: { centro: { actual: 999, minimo: 0 }, norte: { actual: 999, minimo: 0 } },
+          svg: buildProductSvg('paw_wash', '#f5f3ff', '#ede9fe', '#7c3aed'), imagenData: null
+        }
+      ],
+
+      sales: []
+    };
+
+    // Instancias globales de Chart.js para actualización limpia sin fugas
+    const charts = {
+      weekly: null,
+      top: null,
+      payments: null
+    };
+
+    /**
+     * =================================================================
+     * 4. UTILIDADES DE FORMATO, PRECIOS BIMONEDA Y BÚSQUEDA FUZZY
+     * =================================================================
+     */
+    function round2(n) {
+      return Math.round((Number(n) || 0) * 100) / 100;
+    }
+
+    function fmtNum(n, decimals = 2) {
+      return Number(n || 0).toLocaleString('es-VE', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
+    }
+
+    function fmtQty(n, unidad) {
+      const val = Number(n || 0);
+      const clean = Number.isInteger(val) ? String(val) : val.toFixed(2).replace(/\.?0+$/, '');
+      return `${clean} ${unidad}`;
+    }
+
+    function generateShortUuid() {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return window.crypto.randomUUID().slice(0, 8);
+      }
+      return Math.random().toString(16).slice(2, 10);
+    }
+
+    function getActiveUser() {
+      return USERS.find((u) => u.id === state.activeUserId) || USERS[0];
+    }
+
+    function isAdmin() {
+      return getActiveUser().rol === 'admin';
+    }
+
+    function getChargeRate() {
+      return state.rates[state.chargeRateType];
+    }
+
+    /**
+     * Calcula el precio unitario en USD y BS respetando el modo del producto:
+     * - Si es BS fijo: Bs es exacto y congelado, USD es referencial (Bs / tasa).
+     * - Si es USD: USD es exacto, Bs sigue la tasa (USD * tasa).
+     */
+    function resolveProductPrices(product, rate = getChargeRate()) {
+      if (product.monedaPrecio === 'BS') {
+        const bs = round2(product.precioBsFijo || 0);
+        const usd = round2(bs / rate);
+        return { unitUsd: usd, unitBs: bs };
+      }
+      const usd = round2(product.precioUsd || 0);
+      const bs = round2(usd * rate);
+      return { unitUsd: usd, unitBs: bs };
+    }
+
+    function isProductLowStock(product, branchId = state.activeBranch) {
+      if (product.tipo === 'servicio') return false;
+      const st = product.stock[branchId];
+      return st ? st.actual <= st.minimo : false;
+    }
+
+    function getGlobalStock(product) {
+      if (product.tipo === 'servicio') return null;
+      return round2((product.stock.centro?.actual || 0) + (product.stock.norte?.actual || 0));
+    }
+
+    /**
+     * Normalización anycase + sin acentos (NFD)
+     */
+    function normalizeText(text) {
+      return String(text || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s-]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    /**
+     * Distancia de Levenshtein para tolerar errores de escritura
+     */
+    function levenshtein(a, b) {
+      if (a === b) return 0;
+      if (!a.length) return b.length;
+      if (!b.length) return a.length;
+      const dp = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+      for (let i = 0; i <= a.length; i++) dp[i][0] = i;
+      for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+      for (let i = 1; i <= a.length; i++) {
+        for (let j = 1; j <= b.length; j++) {
+          const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+          dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+        }
+      }
+      return dp[a.length][b.length];
+    }
+
+    /**
+     * Verifica si `needle` es subsecuencia ordenada de `haystack` (ej. "prrna" -> "perrarina")
+     */
+    function isSubsequence(needle, haystack) {
+      let i = 0;
+      for (let j = 0; j < haystack.length && i < needle.length; j++) {
+        if (needle[i] === haystack[j]) i++;
+      }
+      return i === needle.length;
+    }
+
+    /**
+     * Buscador inteligente tolerante a errores tipográficos y acentos
+     */
+    function fuzzyMatchProduct(product, rawQuery) {
+      const q = normalizeText(rawQuery);
+      if (!q) return { matched: true, fuzzy: false };
+
+      const target = normalizeText(`${product.nombre} ${product.sku} ${product.categoria} ${product.unidad}`);
+      if (target.includes(q)) return { matched: true, fuzzy: false };
+
+      const tokens = q.split(' ').filter(Boolean);
+      const words = target.split(/[\s-]+/).filter(Boolean);
+
+      let usedFuzzy = false;
+      const allMatch = tokens.every((tok) => {
+        if (target.includes(tok)) return true;
+        const maxDist = tok.length <= 3 ? 1 : tok.length <= 6 ? 1 : 2;
+        return words.some((word) => {
+          const pref = word.slice(0, Math.min(word.length, tok.length + 1));
+          const dFull = levenshtein(tok, word);
+          const dPref = levenshtein(tok, pref);
+          if (Math.min(dFull, dPref) <= maxDist || (tok.length >= 4 && isSubsequence(tok, word) && word.length - tok.length <= 3)) {
+            usedFuzzy = true;
+            return true;
+          }
+          return false;
+        });
+      });
+
+      return { matched: allMatch, fuzzy: allMatch && usedFuzzy };
+    }
+
+    /**
+     * =================================================================
+     * 5. SEMILLA DE VENTAS SEMANALES REALISTAS (LUN A DOM)
+     * =================================================================
+     */
+    function createSeedSale({ id, dayIndex, hora, sucursalId, cajero, cliente, tasaTipo, tasaValor, lineDefs, pagos, sync = 'sincronizado' }) {
+      const items = lineDefs.map(([pid, qty]) => {
+        const p = state.products.find((prod) => prod.id === pid);
+        const { unitUsd, unitBs } = resolveProductPrices(p, tasaValor);
+        const subBs = p.monedaPrecio === 'BS' ? round2(unitBs * qty) : round2(round2(unitUsd * qty) * tasaValor);
+        const subUsd = p.monedaPrecio === 'BS' ? round2(subBs / tasaValor) : round2(unitUsd * qty);
+        return {
+          productId: p.id,
+          nombre: p.nombre,
+          unidad: p.unidad,
+          tipo: p.tipo,
+          monedaPrecio: p.monedaPrecio,
+          qty,
+          costoUnitUsd: p.costoUsd || 0,
+          unitUsd,
+          unitBs,
+          subtotalUsd: subUsd,
+          subtotalBs: subBs
+        };
+      });
+
+      const totalUsd = round2(items.reduce((a, i) => a + i.subtotalUsd, 0));
+      const totalBs = round2(items.reduce((a, i) => a + i.subtotalBs, 0));
+      const costoTotalUsd = round2(items.reduce((a, i) => a + i.costoUnitUsd * i.qty, 0));
+
+      return {
+        id,
+        dayIndex,
+        dayLabel: WEEK_DAYS[dayIndex],
+        hora,
+        sucursalId,
+        cajero,
+        dispositivo: BRANCHES[sucursalId].dispositivo,
+        cliente: cliente || 'Consumidor Final',
+        clienteDoc: '',
+        tasaTipo,
+        tasaValor,
+        costoTotalUsd,
+        totalUsd,
+        totalBs,
+        items,
+        pagos,
+        estado: 'COMPLETADA',
+        sync
+      };
+    }
+
+    function seedWeeklySales() {
+      const specs = [
+        // Lunes (0)
+        { id: 'f1a09b12', dayIndex: 0, hora: '09:30 a. m.', sucursalId: 'centro', cajero: 'Ana Gómez', cliente: 'Andrés Morales', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p1', 4], ['p9', 2], ['p13', 1]],
+          pagos: [{ metodo: 'efectivo_usd', moneda: 'USD', monto: 20.00, referencia: '' }, { metodo: 'pago_movil', moneda: 'BS', monto: 90.00, referencia: '4820' }] },
+        { id: 'c2b11e44', dayIndex: 0, hora: '02:15 p. m.', sucursalId: 'norte', cajero: 'Luis Rojas', cliente: 'Valeria Díaz', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p2', 3], ['p11', 2]],
+          pagos: [{ metodo: 'punto', moneda: 'BS', monto: 1716.00, referencia: '' }] },
+
+        // Martes (1)
+        { id: 'a3c74d09', dayIndex: 1, hora: '10:12 a. m.', sucursalId: 'centro', cajero: 'Ana Gómez', cliente: 'Sofía Castro', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p7', 1], ['p5', 2], ['p9', 1]],
+          pagos: [{ metodo: 'zelle', moneda: 'USD', monto: 41.82, referencia: 'ZL-8921' }] },
+        { id: 'b4d22a81', dayIndex: 1, hora: '04:40 p. m.', sucursalId: 'norte', cajero: 'Luis Rojas', cliente: 'Jorge Pérez', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p1', 3.5], ['p14', 1]],
+          pagos: [{ metodo: 'pago_movil', moneda: 'BS', monto: 1116.25, referencia: '1092' }] },
+        { id: 'e5f88c31', dayIndex: 1, hora: '05:25 p. m.', sucursalId: 'centro', cajero: 'María Dueña', cliente: 'Camila Vera', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p3', 2.5], ['p10', 2]],
+          pagos: [{ metodo: 'efectivo_usd', moneda: 'USD', monto: 27.50, referencia: '' }] },
+
+        // Miércoles (2 - Hoy)
+        { id: '2c48864e', dayIndex: 2, hora: '09:15 a. m.', sucursalId: 'centro', cajero: 'Ana Gómez', cliente: 'Carlos Mendoza', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p1', 5], ['p13', 2], ['p9', 3]],
+          pagos: [{ metodo: 'efectivo_usd', moneda: 'USD', monto: 20.00, referencia: '' }, { metodo: 'pago_movil', moneda: 'BS', monto: 492.50, referencia: '7492' }] },
+        { id: '0efcab97', dayIndex: 2, hora: '11:42 a. m.', sucursalId: 'norte', cajero: 'Luis Rojas', cliente: 'Elena Ruiz', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p6', 1], ['p10', 2], ['p14', 1]],
+          pagos: [{ metodo: 'punto', moneda: 'BS', monto: 1762.50, referencia: '' }] },
+
+        // Jueves (3)
+        { id: 'd7a31f55', dayIndex: 3, hora: '10:05 a. m.', sucursalId: 'centro', cajero: 'Ana Gómez', cliente: 'Daniela Soto', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p4', 3], ['p11', 2], ['p12', 1]],
+          pagos: [{ metodo: 'efectivo_usd', moneda: 'USD', monto: 44.00, referencia: '' }] },
+        { id: 'e8b19c70', dayIndex: 3, hora: '03:20 p. m.', sucursalId: 'norte', cajero: 'Luis Rojas', cliente: 'Miguel Torres', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p1', 4], ['p8', 1], ['p9', 2]],
+          pagos: [{ metodo: 'efectivo_bs', moneda: 'BS', monto: 1602.50, referencia: '' }] },
+
+        // Viernes (4)
+        { id: '9f401a28', dayIndex: 4, hora: '11:10 a. m.', sucursalId: 'centro', cajero: 'María Dueña', cliente: 'Patricia León', tasaTipo: 'Paralela', tasaValor: 62,
+          lineDefs: [['p7', 1], ['p1', 4], ['p14', 1]],
+          pagos: [{ metodo: 'zelle', moneda: 'USD', monto: 47.03, referencia: 'ZL-4102' }] },
+        { id: '7a520b14', dayIndex: 4, hora: '04:18 p. m.', sucursalId: 'norte', cajero: 'Luis Rojas', cliente: 'Ricardo Gómez', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p2', 4], ['p5', 2], ['p13', 1]],
+          pagos: [{ metodo: 'pago_movil', moneda: 'BS', monto: 2134.00, referencia: '6621' }] },
+
+        // Sábado (5)
+        { id: '6b612d99', dayIndex: 5, hora: '09:50 a. m.', sucursalId: 'centro', cajero: 'Ana Gómez', cliente: 'Lucía Herrera', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p1', 6], ['p3', 3], ['p10', 2], ['p9', 4]],
+          pagos: [{ metodo: 'efectivo_usd', moneda: 'USD', monto: 40.00, referencia: '' }, { metodo: 'punto', moneda: 'BS', monto: 1137.00, referencia: '' }] },
+        { id: '5c734e82', dayIndex: 5, hora: '01:30 p. m.', sucursalId: 'norte', cajero: 'Luis Rojas', cliente: 'Fernando Silva', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p6', 2], ['p11', 2], ['p14', 2]],
+          pagos: [{ metodo: 'efectivo_usd', moneda: 'USD', monto: 53.69, referencia: '' }] },
+
+        // Domingo (6)
+        { id: '4d845f61', dayIndex: 6, hora: '10:45 a. m.', sucursalId: 'centro', cajero: 'María Dueña', cliente: 'Gabriela Ramos', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p2', 2.5], ['p8', 2], ['p13', 2]],
+          pagos: [{ metodo: 'pago_movil', moneda: 'BS', monto: 1980.00, referencia: '9301' }] },
+        { id: '3e956a17', dayIndex: 6, hora: '02:05 p. m.', sucursalId: 'norte', cajero: 'Luis Rojas', cliente: 'Oscar Medina', tasaTipo: 'BCV', tasaValor: 55,
+          lineDefs: [['p1', 3], ['p12', 1], ['p9', 2]],
+          pagos: [{ metodo: 'efectivo_bs', moneda: 'BS', monto: 1338.50, referencia: '' }] }
+      ];
+
+      state.sales = specs.map(createSeedSale).reverse();
+    }
+
+    /**
+     * =================================================================
+     * 6. NOTIFICACIONES TOAST Y TEMA DE MARCA BLANCA
+     * =================================================================
+     */
+    function showToast(msg, type = 'info') {
+      const wrap = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-700 text-white',
+        warning: 'bg-amber-600 text-white',
+        error: 'bg-rose-600 text-white'
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-bold shadow-xl transition-all duration-300 opacity-0 translate-y-2 ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove('opacity-0', 'translate-y-2'));
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function applyTheme(key) {
+      const t = THEMES[key] || THEMES.esmeralda;
+      state.activeTheme = key;
+      const root = document.documentElement;
+      root.style.setProperty('--brand', t.brand);
+      root.style.setProperty('--brand-hover', t.hover);
+      root.style.setProperty('--brand-soft', t.soft);
+      root.style.setProperty('--brand-border', t.border);
+      root.style.setProperty('--brand-text', t.text);
+      root.style.setProperty('--brand-shadow', t.shadow);
+
+      document.getElementById('active-theme-label').textContent = t.name;
+      document.querySelectorAll('.theme-swatch').forEach((btn) => {
+        const active = btn.dataset.theme === key;
+        btn.classList.toggle('ring-2', active);
+        btn.classList.toggle('ring-0', !active);
+        btn.style.setProperty('--tw-ring-color', THEMES[btn.dataset.theme].brand);
+      });
+
+      // Si estamos viendo Analítica, repintar gráficos con el nuevo color de marca
+      if (state.activeView === 'analitica') {
+        renderAnalyticsView();
+      }
+    }
+
+    /**
+     * =================================================================
+     * 7. RENDER DE SIDEBAR Y HEADER COMPACTO
+     * =================================================================
+     */
+    function renderChrome() {
+      const user = getActiveUser();
+      const admin = isAdmin();
+
+      // Sidebar usuario
+      document.getElementById('sidebar-user-avatar').textContent = user.initials;
+      document.getElementById('sidebar-user-name').textContent = user.nombre;
+      document.getElementById('sidebar-user-role').textContent = user.desc;
+
+      // Badges de sidebar
+      const lowStockTotal = state.products.filter((p) => isProductLowStock(p, 'centro') || isProductLowStock(p, 'norte')).length;
+      document.getElementById('nav-lowstock-badge').textContent = lowStockTotal;
+      document.getElementById('nav-sales-badge').textContent = state.sales.length;
+
+      // Estado activo de navegación
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        const active = btn.dataset.nav === state.activeView;
+        btn.className = active
+          ? 'nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold bg-brand text-white shadow-brand transition-all'
+          : 'nav-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-all';
+      });
+
+      // Mostrar solo la vista activa
+      ['caja', 'analitica', 'inventario', 'ventas'].forEach((v) => {
+        const el = document.getElementById(`view-${v}`);
+        if (v === state.activeView) {
+          el.classList.remove('hidden');
+          el.classList.add('flex');
+        } else {
+          el.classList.add('hidden');
+          el.classList.remove('flex');
+        }
+      });
+
+      // Header: Selector de sucursal bloqueado si es cajero
+      const branchSel = document.getElementById('header-branch-select');
+      branchSel.value = state.activeBranch;
+      branchSel.disabled = !admin;
+      branchSel.classList.toggle('cursor-not-allowed', !admin);
+      branchSel.classList.toggle('opacity-70', !admin);
+      const lockBadge = document.getElementById('header-branch-lock');
+      lockBadge.classList.toggle('hidden', admin);
+      lockBadge.classList.toggle('inline-flex', !admin);
+
+      // Header: Tasas BCV y Paralela
+      document.getElementById('header-bcv-val').textContent = `Bs ${fmtNum(state.rates.bcv)}`;
+      document.getElementById('header-par-val').textContent = `Bs ${fmtNum(state.rates.paralela)}`;
+
+      // Header: Conectividad y pendientes
+      const pendingCount = state.sales.filter((s) => s.sync === 'pendiente').length;
+      const netPill = document.getElementById('header-net-pill');
+      const netDot = document.getElementById('header-net-dot');
+      const netText = document.getElementById('header-net-text');
+      const offIcon = document.getElementById('header-offline-icon');
+      const offLabel = document.getElementById('header-offline-btn-label');
+
+      if (state.isOffline) {
+        netPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-bold transition-colors';
+        netDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-pulse';
+        netText.textContent = 'Sin internet (Offline)';
+        offIcon.setAttribute('data-lucide', 'wifi');
+        offLabel.textContent = 'Reconectar';
+      } else {
+        netPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-bold transition-colors';
+        netDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        netText.textContent = 'En línea';
+        offIcon.setAttribute('data-lucide', 'wifi-off');
+        offLabel.textContent = 'Simular corte';
+      }
+
+      const pendingWrap = document.getElementById('header-pending-wrap');
+      if (pendingCount > 0) {
+        pendingWrap.classList.remove('hidden');
+        pendingWrap.classList.add('flex');
+        document.getElementById('header-pending-badge').textContent = `${pendingCount} pendiente${pendingCount === 1 ? '' : 's'}`;
+      } else {
+        pendingWrap.classList.add('hidden');
+        pendingWrap.classList.remove('flex');
+      }
+    }
+
+    /**
+     * =================================================================
+     * 8. RENDER DE VISTA 1: CAJA (POS)
+     * =================================================================
+     */
+    function renderProductVisual(product) {
+      if (product.imagenData) {
+        return `<img src="${product.imagenData}" alt="${product.nombre}" class="w-full h-full object-cover" />`;
+      }
+      return product.svg;
+    }
+
+    function renderPosCatalog() {
+      const rate = getChargeRate();
+
+      // Botones Tarjetas vs Tabla
+      const btnCards = document.getElementById('pos-fmt-cards');
+      const btnTable = document.getElementById('pos-fmt-table');
+      btnCards.className = state.posFormat === 'cards'
+        ? 'px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 bg-white text-slate-900 shadow-sm transition-all'
+        : 'px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-slate-500 hover:text-slate-800 transition-all';
+      btnTable.className = state.posFormat === 'table'
+        ? 'px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 bg-white text-slate-900 shadow-sm transition-all'
+        : 'px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-slate-500 hover:text-slate-800 transition-all';
+
+      // Chips de categorías
+      document.getElementById('pos-category-chips').innerHTML = CATEGORIES.map((cat) => {
+        const active = state.posCategory === cat;
+        return `<button type="button" data-pos-cat="${cat}" class="px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 transition-all ${
+          active ? 'bg-brand text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+        }">${cat}</button>`;
+      }).join('');
+
+      // Filtrado con búsqueda difusa
+      let anyFuzzy = false;
+      const filtered = state.products.filter((p) => {
+        if (state.posCategory !== 'Todos' && p.categoria !== state.posCategory) return false;
+        const res = fuzzyMatchProduct(p, state.posSearch);
+        if (res.fuzzy) anyFuzzy = true;
+        return res.matched;
+      });
+
+      document.getElementById('pos-count-badge').textContent = `${filtered.length} producto${filtered.length === 1 ? '' : 's'}`;
+      document.getElementById('pos-fuzzy-badge').classList.toggle('hidden', !(anyFuzzy && state.posSearch.trim()));
+      document.getElementById('pos-clear-search').classList.toggle('hidden', !state.posSearch.trim());
+
+      const body = document.getElementById('pos-catalog-body');
+      if (filtered.length === 0) {
+        body.innerHTML = `
+          <div class="h-full min-h-[240px] flex flex-col items-center justify-center text-center p-6">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-3">
+              <i data-lucide="search-x" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm font-bold text-slate-700">Sin resultados para "${state.posSearch}"</p>
+            <p class="text-xs text-slate-400 mt-1">Prueba con otro término o selecciona "Todos" en categorías.</p>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      if (state.posFormat === 'cards') {
+        body.innerHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+            ${filtered.map((p) => {
+              const { unitUsd, unitBs } = resolveProductPrices(p, rate);
+              const isBsFixed = p.monedaPrecio === 'BS';
+              const st = p.stock[state.activeBranch];
+              const low = isProductLowStock(p, state.activeBranch);
+              const out = p.tipo !== 'servicio' && st.actual <= 0;
+
+              return `
+                <article class="bg-white border border-slate-200/80 hover:border-slate-300 rounded-2xl overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-md transition-all group">
+                  <!-- Imagen + badges + botón cámara -->
+                  <div class="relative h-28 bg-slate-100 overflow-hidden">
+                    ${renderProductVisual(p)}
+                    <div class="absolute top-2 left-2 flex items-center gap-1">
+                      <span class="px-2 py-0.5 rounded-lg bg-white/90 backdrop-blur-sm text-[10px] font-bold text-slate-700 shadow-sm">${p.categoria}</span>
+                      ${isBsFixed
+                        ? `<span class="px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold shadow-sm inline-flex items-center gap-0.5"><i data-lucide="pin" class="w-2.5 h-2.5"></i>Bs Fijo</span>`
+                        : `<span class="px-2 py-0.5 rounded-lg bg-slate-900/75 text-white text-[10px] font-semibold">USD</span>`
+                      }
+                    </div>
+                    ${low ? `<span class="absolute top-2 right-2 px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[10px] font-bold shadow-sm">Stock bajo</span>` : ''}
+                    <button type="button" data-quick-photo="${p.id}" title="Cargar imagen real desde tu equipo" class="absolute bottom-2 right-2 p-1.5 rounded-lg bg-slate-900/70 hover:bg-slate-900 text-white opacity-90 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+                      <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+
+                  <!-- Detalle y precio -->
+                  <div class="p-3 flex-1 flex flex-col justify-between gap-2.5">
+                    <div>
+                      <h3 class="text-xs font-extrabold text-slate-900 leading-snug line-clamp-2">${p.nombre}</h3>
+                      <div class="flex items-center justify-between mt-1">
+                        <span class="text-[10px] font-mono text-slate-400">${p.sku}</span>
+                        <span class="text-[10px] font-bold ${out ? 'text-rose-600' : low ? 'text-amber-600' : 'text-slate-500'}">
+                          ${p.tipo === 'servicio' ? 'Servicio · Sin stock' : `Stock: ${fmtQty(st.actual, p.unidad)}`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div class="border-t border-slate-100 pt-2 flex items-baseline justify-between gap-1">
+                      ${isBsFixed ? `
+                        <div>
+                          <span class="text-sm font-extrabold text-indigo-700">Bs ${fmtNum(unitBs)}</span>
+                          <span class="text-[10px] text-slate-400"> / ${p.unidad}</span>
+                        </div>
+                        <span class="text-[11px] font-semibold text-slate-500">≈ USD ${fmtNum(unitUsd)}</span>
+                      ` : `
+                        <div>
+                          <span class="text-sm font-extrabold text-brand">USD ${fmtNum(unitUsd)}</span>
+                          <span class="text-[10px] text-slate-400"> / ${p.unidad}</span>
+                        </div>
+                        <span class="text-[11px] font-semibold text-slate-500">Bs ${fmtNum(unitBs)}</span>
+                      `}
+                    </div>
+
+                    <button type="button" data-pos-add="${p.id}" ${out ? 'disabled' : ''} class="w-full py-2 px-3 rounded-xl bg-brand bg-brand-hover text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-all disabled:opacity-40 disabled:cursor-not-allowed">
+                      <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                      <span>${out ? 'Agotado en esta sede' : p.tipo === 'granel' ? 'Agregar (0.5 kg)' : 'Agregar a caja'}</span>
+                    </button>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        `;
+      } else {
+        // Tabla compacta
+        body.innerHTML = `
+          <div class="bg-white border border-slate-200/80 rounded-2xl overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-100 bg-slate-50 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  <th class="py-2.5 px-3">Producto</th>
+                  <th class="py-2.5 px-2">Modo</th>
+                  <th class="py-2.5 px-2 text-right">Precio Principal / Equiv.</th>
+                  <th class="py-2.5 px-2 text-right">Stock (${BRANCHES[state.activeBranch].nombre})</th>
+                  <th class="py-2.5 px-3 text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-xs">
+                ${filtered.map((p) => {
+                  const { unitUsd, unitBs } = resolveProductPrices(p, rate);
+                  const isBsFixed = p.monedaPrecio === 'BS';
+                  const st = p.stock[state.activeBranch];
+                  const low = isProductLowStock(p, state.activeBranch);
+                  const out = p.tipo !== 'servicio' && st.actual <= 0;
+
+                  return `
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+                      <td class="py-2.5 px-3">
+                        <div class="flex items-center gap-2.5">
+                          <div class="w-9 h-9 rounded-xl overflow-hidden border border-slate-200 shrink-0 bg-slate-100">${renderProductVisual(p)}</div>
+                          <div class="min-w-0">
+                            <div class="font-bold text-slate-900 truncate max-w-[210px]">${p.nombre}</div>
+                            <div class="text-[10px] text-slate-400 font-mono">${p.sku} · ${p.categoria}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="py-2.5 px-2 whitespace-nowrap">
+                        ${isBsFixed
+                          ? `<span class="px-2 py-0.5 rounded-lg bg-indigo-100 text-indigo-800 text-[10px] font-bold">Bs Fijo</span>`
+                          : `<span class="px-2 py-0.5 rounded-lg bg-brand-soft text-brand-dark text-[10px] font-bold">Anclado USD</span>`
+                        }
+                      </td>
+                      <td class="py-2.5 px-2 text-right whitespace-nowrap">
+                        ${isBsFixed
+                          ? `<div class="font-extrabold text-indigo-700">Bs ${fmtNum(unitBs)}</div><div class="text-[10px] text-slate-400">≈ USD ${fmtNum(unitUsd)}</div>`
+                          : `<div class="font-extrabold text-brand">USD ${fmtNum(unitUsd)}</div><div class="text-[10px] text-slate-400">Bs ${fmtNum(unitBs)}</div>`
+                        }
+                      </td>
+                      <td class="py-2.5 px-2 text-right whitespace-nowrap">
+                        ${p.tipo === 'servicio'
+                          ? `<span class="text-[11px] text-slate-400">Servicio · Sin stock</span>`
+                          : `<span class="px-2 py-0.5 rounded-lg text-[11px] font-bold ${low ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}">${fmtQty(st.actual, p.unidad)}</span>`
+                        }
+                      </td>
+                      <td class="py-2.5 px-3 text-right">
+                        <button type="button" data-pos-add="${p.id}" ${out ? 'disabled' : ''} class="px-2.5 py-1.5 rounded-xl bg-brand bg-brand-hover text-white text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-40">
+                          <i data-lucide="plus" class="w-3 h-3"></i>
+                          <span>Agregar</span>
+                        </button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      lucide.createIcons();
+    }
+
+    /**
+     * =================================================================
+     * 9. RENDER DEL CARRITO Y PAGOS SIMPLE / MIXTO
+     * =================================================================
+     */
+    function computeCartSummary() {
+      const rate = getChargeRate();
+      let totalUsd = 0;
+      let totalBs = 0;
+      let hasFixedBs = false;
+
+      const enriched = state.cart.map((line) => {
+        const p = state.products.find((item) => item.id === line.productId);
+        if (!p) return null;
+        const { unitUsd, unitBs } = resolveProductPrices(p, rate);
+        let subUsd, subBs;
+        if (p.monedaPrecio === 'BS') {
+          hasFixedBs = true;
+          subBs = round2(unitBs * line.qty);
+          subUsd = round2(subBs / rate);
+        } else {
+          subUsd = round2(unitUsd * line.qty);
+          subBs = round2(subUsd * rate);
+        }
+        totalUsd = round2(totalUsd + subUsd);
+        totalBs = round2(totalBs + subBs);
+        return { product: p, qty: line.qty, unitUsd, unitBs, subUsd, subBs };
+      }).filter(Boolean);
+
+      return { enriched, totalUsd, totalBs, rate, hasFixedBs };
+    }
+
+    function renderCart() {
+      const { enriched, totalUsd, totalBs, rate, hasFixedBs } = computeCartSummary();
+
+      document.getElementById('cart-meta-label').textContent = `${enriched.length} línea(s) en ${BRANCHES[state.activeBranch].nombre}`;
+      document.getElementById('mobile-cart-badge').textContent = enriched.length;
+
+      // Botones de tasa dentro del carrito
+      const bcvBtn = document.getElementById('cart-rate-bcv');
+      const parBtn = document.getElementById('cart-rate-par');
+      bcvBtn.textContent = `BCV · ${fmtNum(state.rates.bcv)}`;
+      parBtn.textContent = `Par · ${fmtNum(state.rates.paralela)}`;
+      bcvBtn.className = state.chargeRateType === 'bcv'
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-brand text-white shadow-sm transition-all'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-all';
+      parBtn.className = state.chargeRateType === 'paralela'
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-brand text-white shadow-sm transition-all'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-all';
+
+      // Lista de ítems
+      const listEl = document.getElementById('cart-items-list');
+      if (enriched.length === 0) {
+        listEl.innerHTML = `
+          <div class="h-full min-h-[150px] flex flex-col items-center justify-center text-center px-4">
+            <div class="w-11 h-11 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mb-2.5">
+              <i data-lucide="shopping-cart" class="w-5 h-5"></i>
+            </div>
+            <p class="text-xs font-bold text-slate-700">Caja lista para facturar</p>
+            <p class="text-[11px] text-slate-400 mt-1">Agrega productos en USD, granel (kg) o servicios con Bs Fijo.</p>
+          </div>
+        `;
+      } else {
+        listEl.innerHTML = enriched.map(({ product: p, qty, unitUsd, unitBs, subUsd, subBs }) => {
+          const isBsFixed = p.monedaPrecio === 'BS';
+          return `
+            <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 space-y-2">
+              <div class="flex items-start gap-2.5">
+                <div class="w-10 h-10 rounded-xl overflow-hidden border border-slate-200 bg-white shrink-0">
+                  ${renderProductVisual(p)}
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-start justify-between gap-1">
+                    <div class="text-xs font-bold text-slate-900 leading-tight line-clamp-2">${p.nombre}</div>
+                    <button type="button" data-cart-remove="${p.id}" class="p-0.5 text-slate-400 hover:text-rose-600 shrink-0" title="Quitar">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                  <div class="flex items-center gap-1.5 mt-0.5">
+                    ${isBsFixed
+                      ? `<span class="px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-800 text-[9px] font-extrabold">Bs Fijo</span><span class="text-[10px] text-slate-500">Bs ${fmtNum(unitBs)} / ${p.unidad}</span>`
+                      : `<span class="text-[10px] text-slate-400">USD ${fmtNum(unitUsd)} / ${p.unidad}</span>`
+                    }
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1">
+                  <div class="flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden">
+                    <button type="button" data-cart-dec="${p.id}" class="w-6 h-6 flex items-center justify-center text-slate-600 hover:bg-slate-100 font-bold text-xs">−</button>
+                    <input type="number" step="${p.tipo === 'granel' ? '0.05' : '1'}" min="${p.tipo === 'granel' ? '0.05' : '1'}" value="${qty}" data-cart-qty="${p.id}" class="w-11 h-6 text-center text-[11px] font-extrabold text-slate-800 focus:outline-none" />
+                    <button type="button" data-cart-inc="${p.id}" class="w-6 h-6 flex items-center justify-center text-slate-600 hover:bg-slate-100 font-bold text-xs">+</button>
+                  </div>
+                  ${p.tipo === 'granel' ? `
+                    <button type="button" data-cart-quick-kg="${p.id}" data-delta="0.5" class="px-1.5 py-1 rounded-md bg-white border border-slate-200 hover:bg-slate-100 text-[10px] font-bold text-slate-600">+0.5</button>
+                    <button type="button" data-cart-quick-kg="${p.id}" data-delta="1" class="px-1.5 py-1 rounded-md bg-white border border-slate-200 hover:bg-slate-100 text-[10px] font-bold text-slate-600">+1kg</button>
+                  ` : ''}
+                </div>
+
+                <div class="text-right leading-tight">
+                  <div class="text-xs font-extrabold ${isBsFixed ? 'text-indigo-700' : 'text-slate-900'}">${isBsFixed ? `Bs ${fmtNum(subBs)}` : `USD ${fmtNum(subUsd)}`}</div>
+                  <div class="text-[10px] font-medium text-slate-400">${isBsFixed ? `≈ USD ${fmtNum(subUsd)}` : `Bs ${fmtNum(subBs)}`}</div>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Totales
+      document.getElementById('cart-total-usd').textContent = `USD ${fmtNum(totalUsd)}`;
+      document.getElementById('cart-total-bs').textContent = `Bs ${fmtNum(totalBs)}`;
+      const fixedNote = document.getElementById('cart-fixedbs-note');
+      fixedNote.classList.toggle('hidden', !hasFixedBs);
+      fixedNote.classList.toggle('flex', hasFixedBs);
+
+      // Conmutador Pago simple / Pago mixto
+      const btnSimple = document.getElementById('pay-mode-simple');
+      const btnMixto = document.getElementById('pay-mode-mixto');
+      btnSimple.className = state.payMode === 'simple'
+        ? 'py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition-all'
+        : 'py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition-all';
+      btnMixto.className = state.payMode === 'mixto'
+        ? 'py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition-all'
+        : 'py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition-all';
+
+      document.getElementById('panel-pay-simple').classList.toggle('hidden', state.payMode !== 'simple');
+      document.getElementById('panel-pay-mixto').classList.toggle('hidden', state.payMode !== 'mixto');
+
+      // Campo de referencia y vuelto en Pago Simple
+      const needsRef = state.simpleMethod === 'pago_movil' || state.simpleMethod === 'zelle';
+      document.getElementById('simple-pay-ref').classList.toggle('hidden', !needsRef);
+      updateSimpleChangeBox(totalUsd, totalBs, rate);
+
+      if (state.payMode === 'mixto') {
+        renderMixedPaymentRows(totalUsd, rate);
+      }
+
+      document.getElementById('checkout-btn').disabled = enriched.length === 0;
+      lucide.createIcons();
+    }
+
+    function updateSimpleChangeBox(totalUsd, totalBs, rate) {
+      const box = document.getElementById('simple-change-box');
+      const rec = Number(state.simpleReceived || 0);
+      if (!rec || totalUsd === 0) {
+        box.classList.add('hidden');
+        return;
+      }
+      const moneda = PAYMENT_METHODS[state.simpleMethod].moneda;
+      const diffUsd = moneda === 'USD' ? round2(rec - totalUsd) : round2((rec - totalBs) / rate);
+      const diffBs = round2(diffUsd * rate);
+
+      box.classList.remove('hidden');
+      if (diffUsd < -0.01) {
+        box.className = 'px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold flex items-center justify-between';
+        box.innerHTML = `<span>Falta por pagar:</span><span>USD ${fmtNum(Math.abs(diffUsd))} / Bs ${fmtNum(Math.abs(diffBs))}</span>`;
+      } else {
+        box.className = 'px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold flex items-center justify-between';
+        box.innerHTML = `<span>Vuelto:</span><span>USD ${fmtNum(diffUsd)} / Bs ${fmtNum(diffBs)}</span>`;
+      }
+    }
+
+    function renderMixedPaymentRows(totalUsd, rate) {
+      const wrap = document.getElementById('mixed-rows-container');
+      wrap.innerHTML = state.mixedPayments.map((row) => {
+        const meta = PAYMENT_METHODS[row.metodo];
+        const showRef = row.metodo === 'pago_movil' || row.metodo === 'zelle';
+        return `
+          <div class="space-y-1 bg-slate-50 border border-slate-200/80 rounded-xl p-2">
+            <div class="flex items-center gap-1.5">
+              <select data-mix-method="${row.id}" class="flex-1 px-2 py-1 text-[11px] font-bold bg-white border border-slate-200 rounded-lg text-slate-700 ring-brand">
+                ${Object.entries(PAYMENT_METHODS).map(([k, v]) => `<option value="${k}" ${row.metodo === k ? 'selected' : ''}>${v.label} (${v.moneda})</option>`).join('')}
+              </select>
+              <input type="number" step="0.01" min="0" placeholder="${meta.moneda}" value="${row.monto}" data-mix-amount="${row.id}" class="w-20 px-2 py-1 text-[11px] font-extrabold text-right bg-white border border-slate-200 rounded-lg ring-brand" />
+              ${state.mixedPayments.length > 1 ? `<button type="button" data-mix-del="${row.id}" class="p-1 text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : ''}
+            </div>
+            ${showRef ? `<input type="text" placeholder="Ref. ${meta.label} (opcional)" value="${row.referencia || ''}" data-mix-ref="${row.id}" class="w-full px-2 py-1 text-[10px] bg-white border border-slate-200 rounded-lg ring-brand" />` : ''}
+          </div>
+        `;
+      }).join('');
+
+      updateMixedBalanceStatus(totalUsd, rate);
+    }
+
+    function updateMixedBalanceStatus(totalUsd, rate) {
+      const paidUsd = round2(state.mixedPayments.reduce((sum, r) => {
+        const val = Number(r.monto || 0);
+        if (!val) return sum;
+        return sum + (PAYMENT_METHODS[r.metodo].moneda === 'USD' ? val : val / rate);
+      }, 0));
+
+      const diff = round2(totalUsd - paidUsd);
+      const label = document.getElementById('mixed-status-label');
+      if (totalUsd === 0) {
+        label.textContent = '';
+      } else if (diff > 0.01) {
+        label.className = 'text-[11px] font-extrabold text-amber-600';
+        label.textContent = `Falta: USD ${fmtNum(diff)} (Bs ${fmtNum(round2(diff * rate))})`;
+      } else if (diff < -0.01) {
+        const vueltoUsd = Math.abs(diff);
+        label.className = 'text-[11px] font-extrabold text-emerald-600';
+        label.textContent = `Vuelto: USD ${fmtNum(vueltoUsd)} (Bs ${fmtNum(round2(vueltoUsd * rate))})`;
+      } else {
+        label.className = 'text-[11px] font-extrabold text-emerald-600';
+        label.textContent = 'Pago exacto ✓';
+      }
+    }
+
+    /**
+     * =================================================================
+     * 10. RENDER DE VISTA 2: ANALÍTICA Y VIABILIDAD SEMANAL (Chart.js)
+     * =================================================================
+     */
+    function renderAnalyticsView() {
+      const scope = state.analyticsScope;
+      const admin = isAdmin();
+      const brandColor = THEMES[state.activeTheme].brand;
+
+      // Botones de alcance
+      document.querySelectorAll('.analytics-scope-btn').forEach((btn) => {
+        const active = btn.dataset.analyticsScope === scope;
+        btn.className = active
+          ? 'analytics-scope-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition-all'
+          : 'analytics-scope-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition-all';
+      });
+
+      // Conmutadores de gráficos
+      const wUsd = document.getElementById('chart-weekly-usd');
+      const wCnt = document.getElementById('chart-weekly-count');
+      wUsd.className = state.weeklyChartMode === 'usd' ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-900 shadow-sm' : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-500';
+      wCnt.className = state.weeklyChartMode === 'count' ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-900 shadow-sm' : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-500';
+
+      const tUsd = document.getElementById('chart-top-usd');
+      const tVol = document.getElementById('chart-top-vol');
+      tUsd.className = state.topChartMode === 'usd' ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-900 shadow-sm' : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-500';
+      tVol.className = state.topChartMode === 'vol' ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white text-slate-900 shadow-sm' : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-500';
+
+      // Filtrar ventas completadas por alcance
+      const validSales = state.sales.filter((s) => s.estado === 'COMPLETADA' && (scope === 'todas' || s.sucursalId === scope));
+
+      // KPIs
+      const grossUsd = round2(validSales.reduce((a, s) => a + s.totalUsd, 0));
+      const grossBs = round2(validSales.reduce((a, s) => a + s.totalBs, 0));
+      const totalCostUsd = round2(validSales.reduce((a, s) => a + (s.costoTotalUsd || 0), 0));
+      const marginUsd = round2(grossUsd - totalCostUsd);
+      const marginPct = grossUsd > 0 ? Math.round((marginUsd / grossUsd) * 100) : 0;
+      const salesCount = validSales.length;
+      const avgTicket = salesCount > 0 ? round2(grossUsd / salesCount) : 0;
+
+      const prev = state.prevWeekRef[scope];
+      const deltaGross = prev.usd > 0 ? Math.round(((grossUsd - prev.usd) / prev.usd) * 100) : 0;
+      const deltaMargin = prev.marginUsd > 0 ? Math.round(((marginUsd - prev.marginUsd) / prev.marginUsd) * 100) : 0;
+      const deltaCount = prev.count > 0 ? Math.round(((salesCount - prev.count) / prev.count) * 100) : 0;
+
+      // Capital en stock y alertas según alcance
+      let capitalUsd = 0;
+      let totalUnits = 0;
+      let lowAlerts = 0;
+      state.products.forEach((p) => {
+        if (p.tipo === 'servicio') return;
+        const qtyC = scope === 'norte' ? 0 : p.stock.centro.actual;
+        const qtyN = scope === 'centro' ? 0 : p.stock.norte.actual;
+        const qty = qtyC + qtyN;
+        totalUnits = round2(totalUnits + qty);
+        capitalUsd = round2(capitalUsd + qty * (p.costoUsd || 0));
+        if ((scope !== 'norte' && isProductLowStock(p, 'centro')) || (scope !== 'centro' && isProductLowStock(p, 'norte'))) {
+          lowAlerts++;
+        }
+      });
+
+      const badgeDelta = (val) => {
+        const up = val >= 0;
+        return `<span class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${up ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
+          ${up ? '▲' : '▼'} ${Math.abs(val)}% vs. sem. ant.
+        </span>`;
+      };
+
+      document.getElementById('analytics-kpis').innerHTML = `
+        <!-- KPI 1: Venta Bruta Semanal -->
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-500">Venta Bruta Semanal</span>
+            <div class="w-8 h-8 rounded-xl bg-brand-soft text-brand flex items-center justify-center"><i data-lucide="trending-up" class="w-4 h-4"></i></div>
+          </div>
+          <div>
+            <div class="text-2xl font-extrabold text-slate-900">USD ${fmtNum(grossUsd)}</div>
+            <div class="text-xs font-semibold text-slate-400 mt-0.5">Bs ${fmtNum(grossBs)}</div>
+          </div>
+          <div>${badgeDelta(deltaGross)}</div>
+        </div>
+
+        <!-- KPI 2: Margen Bruto Estimado (bloqueado para cajeros) -->
+        ${admin ? `
+          <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-500">Margen Bruto Estimado</span>
+              <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center"><i data-lucide="piggy-bank" class="w-4 h-4"></i></div>
+            </div>
+            <div>
+              <div class="flex items-baseline gap-2">
+                <span class="text-2xl font-extrabold text-slate-900">USD ${fmtNum(marginUsd)}</span>
+                <span class="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-extrabold">${marginPct}%</span>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Costo reposición: USD ${fmtNum(totalCostUsd)}</div>
+            </div>
+            <div>${badgeDelta(deltaMargin)}</div>
+          </div>
+        ` : `
+          <div class="bg-slate-50 border border-dashed border-slate-300 rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-1.5">
+            <div class="w-9 h-9 rounded-xl bg-slate-200/80 text-slate-500 flex items-center justify-center"><i data-lucide="lock" class="w-4 h-4"></i></div>
+            <div class="text-xs font-extrabold text-slate-700">Margen Bruto Estimado</div>
+            <p class="text-[11px] text-slate-500">Solo visible para Administrador</p>
+          </div>
+        `}
+
+        <!-- KPI 3: Ventas Realizadas y Ticket Promedio -->
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-500">Ventas y Ticket Promedio</span>
+            <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><i data-lucide="receipt" class="w-4 h-4"></i></div>
+          </div>
+          <div>
+            <div class="text-2xl font-extrabold text-slate-900">${salesCount} <span class="text-xs font-semibold text-slate-400">facturas</span></div>
+            <div class="text-xs font-bold text-brand mt-0.5">Ticket promedio: USD ${fmtNum(avgTicket)}</div>
+          </div>
+          <div>${badgeDelta(deltaCount)}</div>
+        </div>
+
+        <!-- KPI 4: Capital en Inventario y Alertas -->
+        <div class="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-500">${admin ? 'Capital en Inventario' : 'Existencias Totales'}</span>
+            <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="package-check" class="w-4 h-4"></i></div>
+          </div>
+          <div>
+            <div class="text-2xl font-extrabold text-slate-900">${admin ? `USD ${fmtNum(capitalUsd)}` : `${fmtNum(totalUnits, 1)} und/kg`}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${admin ? `Valorado al costo (${fmtNum(totalUnits, 1)} und/kg)` : 'Stock físico acumulado'}</div>
+          </div>
+          <div>
+            <button id="kpi-goto-lowstock" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 hover:bg-amber-200/80 text-amber-900 text-[10px] font-extrabold transition-colors">
+              <i data-lucide="alert-triangle" class="w-3 h-3"></i>
+              <span>${lowAlerts} producto(s) en stock bajo → Ver</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      // ---- GRÁFICO 1: Venta Bruta Semanal (Lun-Dom) ----
+      const centroDaily = new Array(7).fill(0);
+      const norteDaily = new Array(7).fill(0);
+      validSales.forEach((s) => {
+        const val = state.weeklyChartMode === 'usd' ? s.totalUsd : 1;
+        if (s.sucursalId === 'centro') centroDaily[s.dayIndex] = round2(centroDaily[s.dayIndex] + val);
+        if (s.sucursalId === 'norte') norteDaily[s.dayIndex] = round2(norteDaily[s.dayIndex] + val);
+      });
+
+      const weeklyDatasets = [];
+      if (scope === 'todas' || scope === 'centro') {
+        weeklyDatasets.push({
+          label: 'Sede Centro',
+          data: centroDaily,
+          backgroundColor: brandColor,
+          borderRadius: 8,
+          maxBarThickness: 28
+        });
+      }
+      if (scope === 'todas' || scope === 'norte') {
+        weeklyDatasets.push({
+          label: 'Sede Norte',
+          data: norteDaily,
+          backgroundColor: scope === 'norte' ? brandColor : '#94a3b8',
+          borderRadius: 8,
+          maxBarThickness: 28
+        });
+      }
+
+      if (charts.weekly) charts.weekly.destroy();
+      charts.weekly = new Chart(document.getElementById('canvas-weekly-sales'), {
+        type: 'bar',
+        data: { labels: WEEK_DAYS, datasets: weeklyDatasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { boxWidth: 10, usePointStyle: true, font: { family: 'Inter', size: 11, weight: '600' } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => state.weeklyChartMode === 'usd'
+                  ? ` ${ctx.dataset.label}: USD ${fmtNum(ctx.parsed.y)}`
+                  : ` ${ctx.dataset.label}: ${ctx.parsed.y} venta(s)`
+              }
+            }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: { family: 'Inter', size: 11, weight: '600' } } },
+            y: {
+              beginAtZero: true,
+              grid: { color: '#f1f5f9' },
+              ticks: {
+                font: { family: 'Inter', size: 11 },
+                callback: (v) => state.weeklyChartMode === 'usd' ? `$${v}` : v
+              }
+            }
+          }
+        }
+      });
+
+      // ---- GRÁFICO 2: Top 5 Productos Más Vendidos ----
+      const productAgg = {};
+      validSales.forEach((s) => {
+        s.items.forEach((it) => {
+          if (!productAgg[it.productId]) {
+            productAgg[it.productId] = { nombre: it.nombre, unidad: it.unidad, usd: 0, vol: 0 };
+          }
+          productAgg[it.productId].usd = round2(productAgg[it.productId].usd + it.subtotalUsd);
+          productAgg[it.productId].vol = round2(productAgg[it.productId].vol + it.qty);
+        });
+      });
+
+      const metricKey = state.topChartMode === 'usd' ? 'usd' : 'vol';
+      const top5 = Object.values(productAgg)
+        .sort((a, b) => b[metricKey] - a[metricKey])
+        .slice(0, 5);
+
+      if (charts.top) charts.top.destroy();
+      charts.top = new Chart(document.getElementById('canvas-top-products'), {
+        type: 'bar',
+        data: {
+          labels: top5.map((x) => x.nombre.length > 26 ? x.nombre.slice(0, 26) + '…' : x.nombre),
+          datasets: [{
+            label: state.topChartMode === 'usd' ? 'Ingresos (USD)' : 'Volumen vendido',
+            data: top5.map((x) => x[metricKey]),
+            backgroundColor: [brandColor, brandColor + 'cc', brandColor + 'a6', brandColor + '80', brandColor + '59'],
+            borderRadius: 8,
+            barThickness: 22
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const row = top5[ctx.dataIndex];
+                  return state.topChartMode === 'usd'
+                    ? ` Ingresos: USD ${fmtNum(row.usd)} (${fmtQty(row.vol, row.unidad)})`
+                    : ` Volumen: ${fmtQty(row.vol, row.unidad)} (USD ${fmtNum(row.usd)})`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              grid: { color: '#f1f5f9' },
+              ticks: {
+                font: { family: 'Inter', size: 11 },
+                callback: (v) => state.topChartMode === 'usd' ? `$${v}` : v
+              }
+            },
+            y: { grid: { display: false }, ticks: { font: { family: 'Inter', size: 11, weight: '600' } } }
+          }
+        }
+      });
+
+      // ---- GRÁFICO 3: Distribución por Método de Pago ----
+      const payStats = {};
+      Object.keys(PAYMENT_METHODS).forEach((k) => {
+        payStats[k] = { key: k, equivUsd: 0, nativeMonto: 0, count: 0 };
+      });
+      validSales.forEach((s) => {
+        s.pagos.forEach((pg) => {
+          if (!payStats[pg.metodo]) return;
+          const monto = Number(pg.monto || 0);
+          payStats[pg.metodo].nativeMonto = round2(payStats[pg.metodo].nativeMonto + monto);
+          payStats[pg.metodo].equivUsd = round2(payStats[pg.metodo].equivUsd + (pg.moneda === 'USD' ? monto : monto / s.tasaValor));
+          payStats[pg.metodo].count += 1;
+        });
+      });
+
+      const payArr = Object.values(payStats);
+      const totalPayUsd = round2(payArr.reduce((a, x) => a + x.equivUsd, 0));
+
+      if (charts.payments) charts.payments.destroy();
+      charts.payments = new Chart(document.getElementById('canvas-payment-methods'), {
+        type: 'doughnut',
+        data: {
+          labels: payArr.map((p) => PAYMENT_METHODS[p.key].label),
+          datasets: [{
+            data: payArr.map((p) => p.equivUsd),
+            backgroundColor: payArr.map((p) => PAYMENT_METHODS[p.key].color),
+            borderWidth: 2,
+            borderColor: '#ffffff',
+            hoverOffset: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '66%',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => ` ${ctx.label}: USD ${fmtNum(ctx.parsed)} equiv.`
+              }
+            }
+          }
+        }
+      });
+
+      document.getElementById('payment-breakdown-list').innerHTML = payArr.map((item) => {
+        const meta = PAYMENT_METHODS[item.key];
+        const pct = totalPayUsd > 0 ? Math.round((item.equivUsd / totalPayUsd) * 100) : 0;
+        return `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-3 h-3 rounded-full shrink-0" style="background-color:${meta.color}"></span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-slate-900 truncate">${meta.label}</div>
+                <div class="text-[10px] text-slate-400">${item.count} pago(s) · ${pct}%</div>
+              </div>
+            </div>
+            <div class="text-right whitespace-nowrap">
+              <div class="text-xs font-extrabold text-slate-900">${meta.moneda === 'USD' ? 'USD' : 'Bs'} ${fmtNum(item.nativeMonto)}</div>
+              <div class="text-[10px] font-semibold text-slate-400">≈ USD ${fmtNum(item.equivUsd)}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    /**
+     * =================================================================
+     * 11. RENDER DE VISTA 3: INVENTARIO
+     * =================================================================
+     */
+    function renderInventoryView() {
+      const rate = getChargeRate();
+      const admin = isAdmin();
+
+      const lowBtn = document.getElementById('inv-lowstock-btn');
+      lowBtn.className = state.invOnlyLowStock
+        ? 'px-3 py-2 rounded-xl border border-amber-400 bg-amber-100 text-xs font-extrabold text-amber-900 inline-flex items-center gap-1.5 transition-colors'
+        : 'px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-800 inline-flex items-center gap-1.5 transition-colors';
+
+      // Ocultar botón Nuevo Producto para cajero (solo admin gestiona catálogo maestro)
+      document.getElementById('new-product-btn').classList.toggle('hidden', !admin);
+
+      const filtered = state.products.filter((p) => {
+        if (!fuzzyMatchProduct(p, state.invSearch).matched) return false;
+        if (state.invPriceModeFilter !== 'todos' && p.monedaPrecio !== state.invPriceModeFilter) return false;
+        if (state.invOnlyLowStock) {
+          if (state.invBranchFilter === 'todas') return isProductLowStock(p, 'centro') || isProductLowStock(p, 'norte');
+          return isProductLowStock(p, state.invBranchFilter);
+        }
+        return true;
+      });
+
+      const wrap = document.getElementById('inv-table-wrap');
+      if (filtered.length === 0) {
+        wrap.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">No hay productos que coincidan con estos filtros.</div>`;
+        return;
+      }
+
+      wrap.innerHTML = `
+        <div class="bg-white border border-slate-200/80 rounded-2xl overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-100 bg-slate-50 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                <th class="py-3 px-3">Producto / Foto</th>
+                <th class="py-3 px-2">Modo Precio</th>
+                <th class="py-3 px-2 text-right">Precio Venta</th>
+                ${admin ? '<th class="py-3 px-2 text-right">Costo USD</th>' : ''}
+                ${state.invBranchFilter !== 'norte' ? '<th class="py-3 px-2 text-right">Sede Centro</th>' : ''}
+                ${state.invBranchFilter !== 'centro' ? '<th class="py-3 px-2 text-right">Sede Norte</th>' : ''}
+                <th class="py-3 px-2 text-right">Stock Global</th>
+                <th class="py-3 px-3 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-xs">
+              ${filtered.map((p) => {
+                const { unitUsd, unitBs } = resolveProductPrices(p, rate);
+                const isBsFixed = p.monedaPrecio === 'BS';
+                const lowC = isProductLowStock(p, 'centro');
+                const lowN = isProductLowStock(p, 'norte');
+                const globalSt = getGlobalStock(p);
+
+                return `
+                  <tr class="hover:bg-slate-50/75 transition-colors">
+                    <td class="py-2.5 px-3">
+                      <div class="flex items-center gap-3">
+                        <div class="relative w-11 h-11 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 group">
+                          ${renderProductVisual(p)}
+                          <button type="button" data-quick-photo="${p.id}" title="Cambiar foto" class="absolute inset-0 bg-slate-900/55 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                            <i data-lucide="camera" class="w-4 h-4"></i>
+                          </button>
+                        </div>
+                        <div class="min-w-0">
+                          <div class="font-bold text-slate-900">${p.nombre}</div>
+                          <div class="text-[10px] font-mono text-slate-400">${p.sku} · ${p.categoria} · ${p.unidad}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td class="py-2.5 px-2 whitespace-nowrap">
+                      ${isBsFixed
+                        ? `<span class="px-2 py-0.5 rounded-lg bg-indigo-100 text-indigo-800 text-[10px] font-extrabold inline-flex items-center gap-1"><i data-lucide="pin" class="w-3 h-3"></i>Bs Fijo</span>`
+                        : `<span class="px-2 py-0.5 rounded-lg bg-brand-soft text-brand-dark text-[10px] font-extrabold">Anclado USD</span>`
+                      }
+                    </td>
+                    <td class="py-2.5 px-2 text-right whitespace-nowrap">
+                      ${isBsFixed
+                        ? `<div class="font-extrabold text-indigo-700">Bs ${fmtNum(unitBs)}</div><div class="text-[10px] text-slate-400">≈ USD ${fmtNum(unitUsd)}</div>`
+                        : `<div class="font-extrabold text-slate-900">USD ${fmtNum(unitUsd)}</div><div class="text-[10px] text-slate-400">Bs ${fmtNum(unitBs)}</div>`
+                      }
+                    </td>
+                    ${admin ? `<td class="py-2.5 px-2 text-right whitespace-nowrap font-semibold text-slate-500">USD ${fmtNum(p.costoUsd || 0)}</td>` : ''}
+                    ${state.invBranchFilter !== 'norte' ? `
+                      <td class="py-2.5 px-2 text-right whitespace-nowrap">
+                        ${p.tipo === 'servicio' ? '<span class="text-slate-400">Servicio</span>' : `<span class="px-2 py-0.5 rounded-lg text-[11px] font-bold ${lowC ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}">${fmtQty(p.stock.centro.actual, p.unidad)}</span>`}
+                      </td>
+                    ` : ''}
+                    ${state.invBranchFilter !== 'centro' ? `
+                      <td class="py-2.5 px-2 text-right whitespace-nowrap">
+                        ${p.tipo === 'servicio' ? '<span class="text-slate-400">Servicio</span>' : `<span class="px-2 py-0.5 rounded-lg text-[11px] font-bold ${lowN ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700'}">${fmtQty(p.stock.norte.actual, p.unidad)}</span>`}
+                      </td>
+                    ` : ''}
+                    <td class="py-2.5 px-2 text-right whitespace-nowrap font-extrabold text-slate-800">
+                      ${globalSt === null ? '—' : fmtQty(globalSt, p.unidad)}
+                    </td>
+                    <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                      <div class="inline-flex items-center gap-1.5">
+                        ${admin ? `
+                          <button type="button" data-edit-product="${p.id}" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 text-[11px] font-bold inline-flex items-center gap-1">
+                            <i data-lucide="pencil" class="w-3 h-3"></i>
+                            <span>Editar</span>
+                          </button>
+                        ` : ''}
+                        ${p.tipo !== 'servicio' ? `
+                          <button type="button" data-open-restock="${p.id}" class="px-2.5 py-1.5 rounded-lg bg-brand-soft text-brand-dark hover:opacity-90 text-[11px] font-extrabold inline-flex items-center gap-1">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                            <span>Reponer</span>
+                          </button>
+                        ` : ''}
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    /**
+     * =================================================================
+     * 12. RENDER DE VISTA 4: HISTORIAL DE VENTAS
+     * =================================================================
+     */
+    function renderSalesHistoryView() {
+      const body = document.getElementById('sales-history-body');
+      const filtered = state.sales.filter((s) => {
+        if (state.salesBranchFilter !== 'todas' && s.sucursalId !== state.salesBranchFilter) return false;
+        if (state.salesCashierFilter !== 'todos' && s.cajero !== state.salesCashierFilter) return false;
+        if (state.salesSyncFilter !== 'todas' && s.sync !== state.salesSyncFilter) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        body.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">No hay facturas para los filtros seleccionados.</div>`;
+        return;
+      }
+
+      body.innerHTML = filtered.map((s) => {
+        const isVoid = s.estado === 'ANULADA';
+        const isPending = s.sync === 'pendiente';
+        const hasFixedBs = s.items.some((i) => i.monedaPrecio === 'BS');
+        const payNames = s.pagos.map((pg) => PAYMENT_METHODS[pg.metodo]?.label || pg.metodo).join(' + ');
+
+        return `
+          <div class="bg-white border border-slate-200/80 rounded-2xl p-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isVoid ? 'opacity-65' : ''}">
+            <div class="space-y-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${isVoid ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-800'}">${s.estado}</span>
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${isPending ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}">${s.sync}</span>
+                ${hasFixedBs ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700">Incluye Bs Fijo</span>` : ''}
+                <span class="text-[11px] font-mono text-slate-400">#${s.id}</span>
+              </div>
+              <div class="text-sm font-extrabold text-slate-900">
+                ${s.cajero}
+                <span class="text-xs font-normal text-slate-400">· Cliente: ${s.cliente}</span>
+              </div>
+              <div class="text-[11px] text-slate-500 flex items-center flex-wrap gap-x-2 gap-y-0.5">
+                <span class="font-bold text-slate-700">${s.dayLabel} ${s.hora}</span>
+                <span>•</span>
+                <span class="font-semibold text-slate-700">${BRANCHES[s.sucursalId].nombre}</span>
+                <span>•</span>
+                <span>${s.dispositivo}</span>
+                <span>•</span>
+                <span>${s.tasaTipo} Bs ${fmtNum(s.tasaValor)}</span>
+                <span>•</span>
+                <span>${payNames}</span>
+              </div>
+            </div>
+
+            <div class="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0">
+              <div class="text-left sm:text-right">
+                <div class="text-sm font-extrabold text-slate-900 ${isVoid ? 'line-through' : ''}">USD ${fmtNum(s.totalUsd)}</div>
+                <div class="text-[11px] font-semibold text-slate-400">Bs ${fmtNum(s.totalBs)}</div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" data-open-receipt="${s.id}" class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1">
+                  <i data-lucide="receipt-text" class="w-3.5 h-3.5"></i>
+                  <span>Ver Recibo</span>
+                </button>
+                ${!isVoid ? `
+                  <button type="button" data-open-void="${s.id}" class="px-2.5 py-1.5 rounded-xl border border-rose-200 text-[11px] font-bold text-rose-600 hover:bg-rose-50">
+                    Anular
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    /**
+     * =================================================================
+     * 13. OPERACIONES DE NEGOCIO (CARRITO, COBRO, ANULACIÓN, CSV, PRODUCTO)
+     * =================================================================
+     */
+    function addToCart(productId, deltaQty) {
+      const p = state.products.find((item) => item.id === productId);
+      if (!p) return;
+      const qty = Number(deltaQty) || p.paso;
+      const existing = state.cart.find((c) => c.productId === productId);
+      const next = round2((existing ? existing.qty : 0) + qty);
+
+      if (p.tipo !== 'servicio') {
+        const available = p.stock[state.activeBranch].actual;
+        if (next > available) {
+          showToast(`Stock insuficiente en ${BRANCHES[state.activeBranch].nombre} (disponible: ${fmtQty(available, p.unidad)}).`, 'warning');
+          return;
+        }
+      }
+
+      if (existing) existing.qty = next;
+      else state.cart.push({ productId, qty: next });
+
+      renderCart();
+      showToast(`Agregado: ${p.nombre}`, 'success');
+    }
+
+    function setCartQty(productId, rawVal) {
+      const p = state.products.find((item) => item.id === productId);
+      const line = state.cart.find((c) => c.productId === productId);
+      if (!p || !line) return;
+      const val = round2(Number(rawVal));
+      if (isNaN(val) || val <= 0) {
+        state.cart = state.cart.filter((c) => c.productId !== productId);
+        renderCart();
+        return;
+      }
+      if (p.tipo !== 'servicio') {
+        const avail = p.stock[state.activeBranch].actual;
+        if (val > avail) {
+          line.qty = avail;
+          renderCart();
+          showToast(`Stock máximo en sede: ${fmtQty(avail, p.unidad)}.`, 'warning');
+          return;
+        }
+      }
+      line.qty = val;
+      renderCart();
+    }
+
+    function checkoutSale() {
+      const { enriched, totalUsd, totalBs, rate } = computeCartSummary();
+      if (enriched.length === 0) return;
+
+      const user = getActiveUser();
+      const branch = BRANCHES[state.activeBranch];
+
+      let pagos = [];
+      if (state.payMode === 'simple') {
+        const meta = PAYMENT_METHODS[state.simpleMethod];
+        const rec = Number(state.simpleReceived || 0);
+        if (rec > 0) {
+          const recUsd = meta.moneda === 'USD' ? rec : rec / rate;
+          if (recUsd + 0.02 < totalUsd) {
+            showToast('El monto recibido es menor al total de la venta.', 'warning');
+            return;
+          }
+        }
+        pagos.push({
+          metodo: state.simpleMethod,
+          moneda: meta.moneda,
+          monto: meta.moneda === 'USD' ? totalUsd : totalBs,
+          referencia: state.simpleRef.trim()
+        });
+      } else {
+        const validRows = state.mixedPayments.filter((r) => Number(r.monto) > 0);
+        if (validRows.length === 0) {
+          showToast('Ingresa al menos un monto en Pago mixto.', 'warning');
+          return;
+        }
+        const paidUsd = round2(validRows.reduce((sum, r) => {
+          const v = Number(r.monto);
+          return sum + (PAYMENT_METHODS[r.metodo].moneda === 'USD' ? v : v / rate);
+        }, 0));
+        if (paidUsd + 0.02 < totalUsd) {
+          showToast(`Faltan USD ${fmtNum(round2(totalUsd - paidUsd))} por cubrir.`, 'warning');
+          return;
+        }
+        pagos = validRows.map((r) => ({
+          metodo: r.metodo,
+          moneda: PAYMENT_METHODS[r.metodo].moneda,
+          monto: round2(Number(r.monto)),
+          referencia: (r.referencia || '').trim()
+        }));
+      }
+
+      // Descontar stock atómicamente (excepto servicios) y construir snapshot
+      let costoTotalUsd = 0;
+      const itemsSnapshot = enriched.map(({ product: p, qty, unitUsd, unitBs, subUsd, subBs }) => {
+        if (p.tipo !== 'servicio') {
+          p.stock[state.activeBranch].actual = round2(Math.max(0, p.stock[state.activeBranch].actual - qty));
+        }
+        costoTotalUsd = round2(costoTotalUsd + (p.costoUsd || 0) * qty);
+        return {
+          productId: p.id,
+          nombre: p.nombre,
+          unidad: p.unidad,
+          tipo: p.tipo,
+          monedaPrecio: p.monedaPrecio,
+          qty,
+          costoUnitUsd: p.costoUsd || 0,
+          unitUsd,
+          unitBs,
+          subtotalUsd: subUsd,
+          subtotalBs: subBs
+        };
+      });
+
+      const hora = new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', hour12: true });
+      const newSale = {
+        id: generateShortUuid(),
+        dayIndex: TODAY_DAY_INDEX,
+        dayLabel: WEEK_DAYS[TODAY_DAY_INDEX],
+        hora,
+        sucursalId: state.activeBranch,
+        cajero: user.nombre,
+        dispositivo: branch.dispositivo,
+        cliente: state.customerName.trim() || 'Consumidor Final',
+        clienteDoc: state.customerDoc.trim(),
+        tasaTipo: state.chargeRateType === 'bcv' ? 'BCV' : 'Paralela',
+        tasaValor: rate,
+        costoTotalUsd,
+        totalUsd,
+        totalBs,
+        items: itemsSnapshot,
+        pagos,
+        estado: 'COMPLETADA',
+        sync: state.isOffline ? 'pendiente' : 'sincronizado'
+      };
+
+      state.sales.unshift(newSale);
+
+      // Limpiar carrito
+      state.cart = [];
+      state.customerName = '';
+      state.customerDoc = '';
+      state.simpleReceived = '';
+      state.simpleRef = '';
+      state.mixedPayments = [
+        { id: 'mp1', metodo: 'efectivo_usd', monto: '', referencia: '' },
+        { id: 'mp2', metodo: 'pago_movil',   monto: '', referencia: '' }
+      ];
+      document.getElementById('cart-customer-name').value = '';
+      document.getElementById('cart-customer-doc').value = '';
+      document.getElementById('simple-pay-received').value = '';
+      document.getElementById('simple-pay-ref').value = '';
+
+      closeMobileDrawers();
+      renderAll();
+      openReceiptModal(newSale.id);
+
+      showToast(
+        state.isOffline
+          ? `Venta #${newSale.id} guardada en cola offline local.`
+          : `Venta #${newSale.id} cobrada y sumada a los gráficos.`,
+        state.isOffline ? 'warning' : 'success'
+      );
+    }
+
+    function syncQueue() {
+      const pending = state.sales.filter((s) => s.sync === 'pendiente');
+      if (pending.length === 0) return;
+      state.isOffline = false;
+      pending.forEach((s) => { s.sync = 'sincronizado'; });
+      renderAll();
+      showToast(`${pending.length} venta(s) sincronizada(s) con el servidor.`, 'success');
+    }
+
+    function confirmVoidSale() {
+      const s = state.sales.find((sale) => sale.id === state.voidSaleId);
+      if (!s || s.estado === 'ANULADA') return;
+      s.estado = 'ANULADA';
+      s.items.forEach((it) => {
+        if (it.tipo !== 'servicio') {
+          const p = state.products.find((prod) => prod.id === it.productId);
+          if (p && p.stock[s.sucursalId]) {
+            p.stock[s.sucursalId].actual = round2(p.stock[s.sucursalId].actual + it.qty);
+          }
+        }
+      });
+      closeModal('modal-void');
+      renderAll();
+      showToast(`Venta #${s.id} anulada. Stock devuelto y analítica actualizada.`, 'warning');
+    }
+
+    function downloadExcelCsv() {
+      const lines = [];
+      lines.push(['RESUMEN DE VENTAS SEMANALES — MASCOTAS & CIA']);
+      lines.push(['ID', 'Día', 'Hora', 'Sucursal', 'Cajero', 'Dispositivo', 'Cliente', 'Estado', 'Sync', 'Tasa', 'Total USD', 'Total Bs', 'Costo USD']);
+      state.sales.forEach((s) => {
+        lines.push([
+          s.id, s.dayLabel, s.hora, BRANCHES[s.sucursalId].nombre, s.cajero, s.dispositivo,
+          s.cliente, s.estado, s.sync, `${s.tasaTipo} ${s.tasaValor}`, s.totalUsd, s.totalBs, isAdmin() ? s.costoTotalUsd : 'N/A'
+        ]);
+      });
+
+      lines.push([]);
+      lines.push(['CIERRE DE INVENTARIO MULTISEDE']);
+      lines.push(['SKU', 'Producto', 'Categoría', 'Modo Precio', 'Precio USD', 'Precio Bs Fijo', 'Stock Centro', 'Stock Norte', 'Stock Global']);
+      state.products.forEach((p) => {
+        lines.push([
+          p.sku, p.nombre, p.categoria, p.monedaPrecio,
+          p.monedaPrecio === 'USD' ? p.precioUsd : '',
+          p.monedaPrecio === 'BS' ? p.precioBsFijo : '',
+          p.tipo === 'servicio' ? 'Servicio' : p.stock.centro.actual,
+          p.tipo === 'servicio' ? 'Servicio' : p.stock.norte.actual,
+          p.tipo === 'servicio' ? 'Servicio' : getGlobalStock(p)
+        ]);
+      });
+
+      const csvContent = '\uFEFF' + lines.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Mascotas_y_Cia_Reporte_Mensual.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showToast('Archivo Excel Mensual (.csv) descargado.', 'success');
+    }
+
+    /**
+     * =================================================================
+     * 14. MODALES (TURNO PIN, PRODUCTO, REPOSICIÓN, RECIBO, TASAS)
+     * =================================================================
+     */
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function openShiftModal() {
+      state.shiftSelectedUserId = state.activeUserId;
+      document.getElementById('shift-pin-input').value = '';
+      document.getElementById('shift-pin-error').classList.add('hidden');
+      renderShiftUserCards();
+      openModal('modal-shift');
+      setTimeout(() => document.getElementById('shift-pin-input').focus(), 50);
+    }
+
+    function renderShiftUserCards() {
+      document.getElementById('shift-user-cards').innerHTML = USERS.map((u) => {
+        const selected = u.id === state.shiftSelectedUserId;
+        const current = u.id === state.activeUserId;
+        return `
+          <button type="button" data-pick-shift-user="${u.id}" class="w-full p-3 rounded-xl border text-left flex items-center justify-between transition-all ${
+            selected ? 'border-brand bg-brand-soft' : 'border-slate-200 hover:bg-slate-50'
+          }">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center">${u.initials}</div>
+              <div>
+                <div class="text-xs font-extrabold text-slate-900">${u.nombre}</div>
+                <div class="text-[10px] font-medium text-slate-500">${u.desc}</div>
+              </div>
+            </div>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${current ? 'bg-white text-brand-dark' : 'text-slate-400'}">
+              ${current ? 'Actual' : `PIN ${u.pin}`}
+            </span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function confirmShiftSwitch() {
+      const target = USERS.find((u) => u.id === state.shiftSelectedUserId);
+      const pinVal = document.getElementById('shift-pin-input').value.trim();
+      const errEl = document.getElementById('shift-pin-error');
+
+      if (!target || pinVal !== target.pin) {
+        errEl.textContent = `PIN incorrecto para ${target?.nombre}. (Demo: ${target?.pin})`;
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      state.activeUserId = target.id;
+      if (target.rol === 'cajero' && target.sucursalId) {
+        if (state.activeBranch !== target.sucursalId) state.cart = [];
+        state.activeBranch = target.sucursalId;
+      }
+      closeModal('modal-shift');
+      renderAll();
+      showToast(`Turno iniciado: ${target.nombre} (${target.rol === 'admin' ? 'Admin' : BRANCHES[target.sucursalId].nombre})`, 'success');
+    }
+
+    // Modal Crear / Editar Producto
+    function openProductModal(productId = null) {
+      const admin = isAdmin();
+      state.editingProductId = productId;
+      const prod = productId ? state.products.find((p) => p.id === productId) : null;
+
+      document.getElementById('product-modal-title').textContent = prod ? `Editar: ${prod.nombre}` : 'Nuevo Producto / Servicio';
+      document.getElementById('pm-nombre').value = prod ? prod.nombre : '';
+      document.getElementById('pm-sku').value = prod ? prod.sku : `PRD-${String(state.products.length + 1).padStart(3, '0')}`;
+      document.getElementById('pm-categoria').value = prod ? prod.categoria : 'Accesorios';
+      document.getElementById('pm-tipo').value = prod ? prod.tipo : 'fisico';
+      document.getElementById('pm-unidad').value = prod ? prod.unidad : 'und';
+      document.getElementById('pm-precio-usd').value = prod?.precioUsd ?? '';
+      document.getElementById('pm-precio-bs').value = prod?.precioBsFijo ?? '';
+      document.getElementById('pm-costo-usd').value = prod?.costoUsd ?? '';
+      document.getElementById('pm-stock-centro').value = prod ? prod.stock.centro.actual : 10;
+      document.getElementById('pm-stock-norte').value = prod ? prod.stock.norte.actual : 10;
+      document.getElementById('pm-stock-min').value = prod ? prod.stock.centro.minimo : 5;
+      document.getElementById('pm-photo-input').value = '';
+
+      state.pmPriceMode = prod ? prod.monedaPrecio : 'USD';
+      state.pmTempPhoto = prod ? prod.imagenData : null;
+
+      document.getElementById('pm-wrap-costo').classList.toggle('hidden', !admin);
+      updateProductModalUI(prod);
+      openModal('modal-product');
+    }
+
+    function updateProductModalUI(existingProd = null) {
+      const isBs = state.pmPriceMode === 'BS';
+      const tipo = document.getElementById('pm-tipo').value;
+      const btnUsd = document.getElementById('pm-mode-usd');
+      const btnBs = document.getElementById('pm-mode-bs');
+
+      btnUsd.className = !isBs
+        ? 'p-2.5 rounded-xl border-2 border-brand bg-brand-soft text-brand-dark text-left transition-all'
+        : 'p-2.5 rounded-xl border border-slate-200 bg-white text-slate-500 text-left hover:bg-slate-50 transition-all';
+      btnBs.className = isBs
+        ? 'p-2.5 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-900 text-left transition-all'
+        : 'p-2.5 rounded-xl border border-slate-200 bg-white text-slate-500 text-left hover:bg-slate-50 transition-all';
+
+      document.getElementById('pm-wrap-usd').classList.toggle('hidden', isBs);
+      document.getElementById('pm-wrap-bs').classList.toggle('hidden', !isBs);
+      document.getElementById('pm-stock-section').classList.toggle('hidden', tipo === 'servicio');
+
+      // Preview de foto
+      const prevEl = document.getElementById('pm-photo-preview');
+      if (state.pmTempPhoto) {
+        prevEl.innerHTML = `<img src="${state.pmTempPhoto}" class="w-full h-full object-cover" />`;
+      } else if (existingProd) {
+        prevEl.innerHTML = existingProd.svg;
+      } else {
+        prevEl.innerHTML = `<i data-lucide="image" class="w-7 h-7 text-slate-300"></i>`;
+      }
+
+      updateProductPricePreview();
+      lucide.createIcons();
+    }
+
+    function updateProductPricePreview() {
+      const isBs = state.pmPriceMode === 'BS';
+      const bcv = state.rates.bcv;
+      const par = state.rates.paralela;
+      const el = document.getElementById('pm-price-preview');
+
+      if (isBs) {
+        const bsVal = Number(document.getElementById('pm-precio-bs').value || 0);
+        el.innerHTML = `
+          <div><span class="font-extrabold text-indigo-700">Bs ${fmtNum(bsVal)} congelados</span> <span class="text-slate-400">(no sube con la tasa)</span></div>
+          <div class="text-right font-semibold text-slate-600">BCV: ≈ $${fmtNum(bsVal / bcv)} · Par: ≈ $${fmtNum(bsVal / par)}</div>
+        `;
+      } else {
+        const usdVal = Number(document.getElementById('pm-precio-usd').value || 0);
+        el.innerHTML = `
+          <div><span class="font-extrabold text-brand">USD ${fmtNum(usdVal)}</span> <span class="text-slate-400">(sigue la tasa)</span></div>
+          <div class="text-right font-semibold text-slate-600">BCV: Bs ${fmtNum(usdVal * bcv)} · Par: Bs ${fmtNum(usdVal * par)}</div>
+        `;
+      }
+    }
+
+    function saveProductFromModal() {
+      const nombre = document.getElementById('pm-nombre').value.trim();
+      const sku = document.getElementById('pm-sku').value.trim().toUpperCase();
+      const categoria = document.getElementById('pm-categoria').value;
+      const tipo = document.getElementById('pm-tipo').value;
+      const unidad = document.getElementById('pm-unidad').value;
+      const isBs = state.pmPriceMode === 'BS';
+      const precioUsd = isBs ? null : round2(Number(document.getElementById('pm-precio-usd').value));
+      const precioBsFijo = isBs ? round2(Number(document.getElementById('pm-precio-bs').value)) : null;
+      const costoUsd = round2(Number(document.getElementById('pm-costo-usd').value || 0));
+
+      if (!nombre || !sku) {
+        showToast('Completa el nombre y el SKU del producto.', 'warning');
+        return;
+      }
+      if ((!isBs && precioUsd <= 0) || (isBs && precioBsFijo <= 0)) {
+        showToast('Ingresa un precio mayor a 0.', 'warning');
+        return;
+      }
+
+      const stC = tipo === 'servicio' ? 999 : round2(Number(document.getElementById('pm-stock-centro').value || 0));
+      const stN = tipo === 'servicio' ? 999 : round2(Number(document.getElementById('pm-stock-norte').value || 0));
+      const stMin = tipo === 'servicio' ? 0 : round2(Number(document.getElementById('pm-stock-min').value || 0));
+
+      if (state.editingProductId) {
+        const prod = state.products.find((p) => p.id === state.editingProductId);
+        if (prod) {
+          prod.nombre = nombre;
+          prod.sku = sku;
+          prod.categoria = categoria;
+          prod.tipo = tipo;
+          prod.unidad = unidad;
+          prod.paso = tipo === 'granel' ? 0.5 : 1;
+          prod.monedaPrecio = state.pmPriceMode;
+          prod.precioUsd = precioUsd;
+          prod.precioBsFijo = precioBsFijo;
+          if (isAdmin()) prod.costoUsd = costoUsd;
+          prod.stock = { centro: { actual: stC, minimo: stMin }, norte: { actual: stN, minimo: stMin } };
+          if (state.pmTempPhoto) prod.imagenData = state.pmTempPhoto;
+        }
+        showToast(`Producto "${nombre}" actualizado.`, 'success');
+      } else {
+        const svgKind = tipo === 'servicio' ? 'grooming' : categoria === 'Alimentos' ? 'dog_food' : categoria === 'Higiene' ? 'shampoo' : 'bag';
+        state.products.unshift({
+          id: 'p_' + generateShortUuid(),
+          sku, nombre, categoria, tipo, unidad,
+          paso: tipo === 'granel' ? 0.5 : 1,
+          monedaPrecio: state.pmPriceMode,
+          precioUsd, precioBsFijo,
+          costoUsd,
+          stock: { centro: { actual: stC, minimo: stMin }, norte: { actual: stN, minimo: stMin } },
+          svg: buildProductSvg(svgKind, '#f1f5f9', '#e2e8f0', THEMES[state.activeTheme].brand),
+          imagenData: state.pmTempPhoto
+        });
+        showToast(`Producto "${nombre}" creado en el catálogo.`, 'success');
+      }
+
+      closeModal('modal-product');
+      renderAll();
+    }
+
+    function openRestockModal(productId) {
+      const p = state.products.find((item) => item.id === productId);
+      if (!p) return;
+      state.restockProductId = productId;
+      document.getElementById('restock-prod-label').textContent = `${p.nombre} (${p.sku})`;
+      document.getElementById('restock-branch').value = state.activeBranch;
+      document.getElementById('restock-qty-label').textContent = `Cantidad a sumar (${p.unidad})`;
+      const inp = document.getElementById('restock-qty');
+      inp.step = p.paso;
+      inp.min = p.paso;
+      inp.value = p.tipo === 'granel' ? 20 : 10;
+      openModal('modal-restock');
+    }
+
+    function openReceiptModal(saleId) {
+      const s = state.sales.find((sale) => sale.id === saleId);
+      if (!s) return;
+      document.getElementById('receipt-printable').innerHTML = `
+        <div class="text-center border-b border-dashed border-slate-300 pb-3 space-y-0.5">
+          <div class="text-base font-extrabold text-slate-900">Mascotas &amp; Cía</div>
+          <div class="text-[11px] text-slate-500">RIF J-50123456-7 · ${BRANCHES[s.sucursalId].nombre}</div>
+          <div class="text-[11px] font-bold text-slate-700 pt-1">NOTA DE ENTREGA #${s.id.toUpperCase()}</div>
+          <div class="inline-flex items-center gap-1.5 pt-1">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold ${s.estado === 'ANULADA' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-800'}">${s.estado}</span>
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${s.sync === 'pendiente' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}">${s.sync}</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1 text-[11px] text-slate-600 border-b border-dashed border-slate-300 pb-3">
+          <div><span class="text-slate-400">Fecha:</span> ${s.dayLabel} ${s.hora}</div>
+          <div class="text-right"><span class="text-slate-400">Tasa:</span> ${s.tasaTipo} Bs ${fmtNum(s.tasaValor)}</div>
+          <div><span class="text-slate-400">Cajero:</span> ${s.cajero}</div>
+          <div class="text-right"><span class="text-slate-400">Equipo:</span> ${s.dispositivo}</div>
+          <div class="col-span-2"><span class="text-slate-400">Cliente:</span> ${s.cliente} ${s.clienteDoc ? `(${s.clienteDoc})` : ''}</div>
+        </div>
+
+        <div class="space-y-2 border-b border-dashed border-slate-300 pb-3">
+          <div class="flex justify-between text-[10px] font-bold uppercase text-slate-400">
+            <span>Ítems facturados</span>
+            <span>Subtotal</span>
+          </div>
+          ${s.items.map((it) => `
+            <div class="flex justify-between gap-2">
+              <div>
+                <div class="font-bold text-slate-800">
+                  ${it.nombre}
+                  <span class="ml-1 px-1.5 py-0.2 rounded text-[9px] font-extrabold ${it.monedaPrecio === 'BS' ? 'bg-indigo-100 text-indigo-800' : 'bg-slate-100 text-slate-600'}">${it.monedaPrecio === 'BS' ? 'Bs Fijo' : 'USD'}</span>
+                </div>
+                <div class="text-[10px] text-slate-400">
+                  ${fmtQty(it.qty, it.unidad)} × ${it.monedaPrecio === 'BS' ? `Bs ${fmtNum(it.unitBs)}` : `USD ${fmtNum(it.unitUsd)}`}
+                </div>
+              </div>
+              <div class="text-right whitespace-nowrap">
+                <div class="font-bold text-slate-900">USD ${fmtNum(it.subtotalUsd)}</div>
+                <div class="text-[10px] text-slate-400">Bs ${fmtNum(it.subtotalBs)}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="space-y-1 border-b border-dashed border-slate-300 pb-3">
+          <div class="flex justify-between text-sm font-extrabold text-slate-900">
+            <span>TOTAL USD (equiv.)</span>
+            <span>USD ${fmtNum(s.totalUsd)}</span>
+          </div>
+          <div class="flex justify-between text-sm font-extrabold text-brand">
+            <span>TOTAL BOLÍVARES</span>
+            <span>Bs ${fmtNum(s.totalBs)}</span>
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <div class="text-[10px] font-bold uppercase text-slate-400">Métodos de pago</div>
+          ${s.pagos.map((pg) => `
+            <div class="flex justify-between text-[11px] text-slate-700">
+              <span>${PAYMENT_METHODS[pg.metodo]?.label || pg.metodo}${pg.referencia ? ` · Ref: ${pg.referencia}` : ''}</span>
+              <span class="font-bold">${pg.moneda === 'USD' ? 'USD' : 'Bs'} ${fmtNum(pg.monto)}</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      openModal('modal-receipt');
+    }
+
+    /**
+     * =================================================================
+     * 15. DRAWERS MÓVILES Y RENDER MAESTRO
+     * =================================================================
+     */
+    function openMobileSidebar() {
+      document.getElementById('sidebar-panel').classList.remove('-translate-x-full');
+      document.getElementById('mobile-backdrop').classList.remove('hidden');
+    }
+
+    function openMobileCart() {
+      document.getElementById('cart-panel').classList.remove('translate-x-full');
+      document.getElementById('mobile-backdrop').classList.remove('hidden');
+    }
+
+    function closeMobileDrawers() {
+      document.getElementById('sidebar-panel').classList.add('-translate-x-full');
+      document.getElementById('cart-panel').classList.add('translate-x-full');
+      document.getElementById('mobile-backdrop').classList.add('hidden');
+    }
+
+    function renderAll() {
+      renderChrome();
+      if (state.activeView === 'caja') {
+        renderPosCatalog();
+        renderCart();
+      } else if (state.activeView === 'analitica') {
+        renderAnalyticsView();
+      } else if (state.activeView === 'inventario') {
+        renderInventoryView();
+      } else if (state.activeView === 'ventas') {
+        renderSalesHistoryView();
+      }
+      lucide.createIcons();
+    }
+
+    /**
+     * =================================================================
+     * 16. VINCULACIÓN DE EVENTOS
+     * =================================================================
+     */
+    function bindEvents() {
+      // Drawers móviles
+      document.getElementById('mobile-menu-btn').addEventListener('click', openMobileSidebar);
+      document.getElementById('close-sidebar-btn').addEventListener('click', closeMobileDrawers);
+      document.getElementById('mobile-cart-btn').addEventListener('click', () => {
+        if (state.activeView !== 'caja') {
+          state.activeView = 'caja';
+          renderAll();
+        }
+        openMobileCart();
+      });
+      document.getElementById('close-cart-btn').addEventListener('click', closeMobileDrawers);
+      document.getElementById('mobile-backdrop').addEventListener('click', closeMobileDrawers);
+
+      // Navegación sidebar
+      document.querySelectorAll('.nav-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.activeView = btn.dataset.nav;
+          closeMobileDrawers();
+          renderAll();
+        });
+      });
+
+      // Swatches de marca blanca
+      document.querySelectorAll('.theme-swatch').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          applyTheme(btn.dataset.theme);
+          showToast(`Marca blanca aplicada: ${THEMES[btn.dataset.theme].name}`, 'info');
+        });
+      });
+
+      // Cambio de turno con PIN
+      document.getElementById('open-shift-btn').addEventListener('click', openShiftModal);
+      document.getElementById('shift-user-cards').addEventListener('click', (e) => {
+        const card = e.target.closest('[data-pick-shift-user]');
+        if (!card) return;
+        state.shiftSelectedUserId = card.dataset.pickShiftUser;
+        document.getElementById('shift-pin-error').classList.add('hidden');
+        renderShiftUserCards();
+        document.getElementById('shift-pin-input').focus();
+      });
+      document.getElementById('confirm-shift-btn').addEventListener('click', confirmShiftSwitch);
+      document.getElementById('shift-pin-input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') confirmShiftSwitch();
+      });
+
+      // Header: Selector de sede
+      document.getElementById('header-branch-select').addEventListener('change', (e) => {
+        state.activeBranch = e.target.value;
+        state.cart = [];
+        renderAll();
+        showToast(`Sucursal activa: ${BRANCHES[state.activeBranch].nombre}`, 'info');
+      });
+
+      // Header: Editar tasas BCV / Paralela
+      const openRates = () => {
+        document.getElementById('modal-rate-bcv').value = state.rates.bcv;
+        document.getElementById('modal-rate-par').value = state.rates.paralela;
+        openModal('modal-rates');
+      };
+      document.getElementById('header-bcv-btn').addEventListener('click', openRates);
+      document.getElementById('header-par-btn').addEventListener('click', openRates);
+      document.getElementById('save-rates-btn').addEventListener('click', () => {
+        const bcv = round2(Number(document.getElementById('modal-rate-bcv').value));
+        const par = round2(Number(document.getElementById('modal-rate-par').value));
+        if (bcv <= 0 || par <= 0) {
+          showToast('Las tasas deben ser mayores a cero.', 'warning');
+          return;
+        }
+        state.rates.bcv = bcv;
+        state.rates.paralela = par;
+        closeModal('modal-rates');
+        renderAll();
+        showToast('Tasas actualizadas. Los precios en Bs Fijo quedaron congelados.', 'success');
+      });
+
+      // Header: Modo Offline y Sincronizar cola
+      document.getElementById('header-toggle-offline-btn').addEventListener('click', () => {
+        state.isOffline = !state.isOffline;
+        renderChrome();
+        lucide.createIcons();
+        showToast(
+          state.isOffline ? 'Corte simulado: las ventas nuevas irán a la cola local.' : 'Conexión restablecida.',
+          state.isOffline ? 'warning' : 'success'
+        );
+      });
+      document.getElementById('header-sync-btn').addEventListener('click', syncQueue);
+
+      // Caja: formato tarjetas/tabla, buscador y categorías
+      document.getElementById('pos-fmt-cards').addEventListener('click', () => { state.posFormat = 'cards'; renderPosCatalog(); });
+      document.getElementById('pos-fmt-table').addEventListener('click', () => { state.posFormat = 'table'; renderPosCatalog(); });
+      document.getElementById('pos-search-input').addEventListener('input', (e) => { state.posSearch = e.target.value; renderPosCatalog(); });
+      document.getElementById('pos-clear-search').addEventListener('click', () => {
+        state.posSearch = '';
+        document.getElementById('pos-search-input').value = '';
+        renderPosCatalog();
+      });
+      document.getElementById('pos-category-chips').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-pos-cat]');
+        if (!btn) return;
+        state.posCategory = btn.dataset.posCat;
+        renderPosCatalog();
+      });
+
+      // Caja: agregar producto y carga rápida de foto
+      document.getElementById('pos-catalog-body').addEventListener('click', (e) => {
+        const photoBtn = e.target.closest('[data-quick-photo]');
+        if (photoBtn) {
+          state.quickUploadProductId = photoBtn.dataset.quickPhoto;
+          document.getElementById('quick-image-input').click();
+          return;
+        }
+        const addBtn = e.target.closest('[data-pos-add]');
+        if (addBtn) {
+          addToCart(addBtn.dataset.posAdd);
+        }
+      });
+
+      // Carga de imagen rápida (FileReader)
+      document.getElementById('quick-image-input').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !state.quickUploadProductId) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const p = state.products.find((item) => item.id === state.quickUploadProductId);
+          if (p) {
+            p.imagenData = ev.target.result;
+            renderAll();
+            showToast(`Foto actualizada para "${p.nombre}".`, 'success');
+          }
+          state.quickUploadProductId = null;
+          e.target.value = '';
+        };
+        reader.readAsDataURL(file);
+      });
+
+      // Carrito: tasa, cliente, limpiar, cantidades, pagos y cobro
+      document.getElementById('cart-rate-bcv').addEventListener('click', () => { state.chargeRateType = 'bcv'; renderAll(); });
+      document.getElementById('cart-rate-par').addEventListener('click', () => { state.chargeRateType = 'paralela'; renderAll(); });
+      document.getElementById('cart-customer-name').addEventListener('input', (e) => { state.customerName = e.target.value; });
+      document.getElementById('cart-customer-doc').addEventListener('input', (e) => { state.customerDoc = e.target.value; });
+      document.getElementById('cart-clear-btn').addEventListener('click', () => { state.cart = []; renderCart(); });
+
+      document.getElementById('cart-items-list').addEventListener('click', (e) => {
+        const rem = e.target.closest('[data-cart-remove]');
+        if (rem) { state.cart = state.cart.filter((c) => c.productId !== rem.dataset.cartRemove); renderCart(); return; }
+        const dec = e.target.closest('[data-cart-dec]');
+        if (dec) {
+          const p = state.products.find((x) => x.id === dec.dataset.cartDec);
+          const l = state.cart.find((c) => c.productId === p.id);
+          if (p && l) setCartQty(p.id, round2(l.qty - p.paso));
+          return;
+        }
+        const inc = e.target.closest('[data-cart-inc]');
+        if (inc) {
+          const p = state.products.find((x) => x.id === inc.dataset.cartInc);
+          const l = state.cart.find((c) => c.productId === p.id);
+          if (p && l) setCartQty(p.id, round2(l.qty + p.paso));
+          return;
+        }
+        const qkg = e.target.closest('[data-cart-quick-kg]');
+        if (qkg) {
+          const p = state.products.find((x) => x.id === qkg.dataset.cartQuickKg);
+          const l = state.cart.find((c) => c.productId === p.id);
+          if (p && l) setCartQty(p.id, round2(l.qty + Number(qkg.dataset.delta)));
+        }
+      });
+      document.getElementById('cart-items-list').addEventListener('change', (e) => {
+        const inp = e.target.closest('[data-cart-qty]');
+        if (inp) setCartQty(inp.dataset.cartQty, inp.value);
+      });
+
+      document.getElementById('pay-mode-simple').addEventListener('click', () => { state.payMode = 'simple'; renderCart(); });
+      document.getElementById('pay-mode-mixto').addEventListener('click', () => { state.payMode = 'mixto'; renderCart(); });
+      document.getElementById('simple-pay-method').addEventListener('change', (e) => { state.simpleMethod = e.target.value; renderCart(); });
+      document.getElementById('simple-pay-received').addEventListener('input', (e) => {
+        state.simpleReceived = e.target.value;
+        const { totalUsd, totalBs, rate } = computeCartSummary();
+        updateSimpleChangeBox(totalUsd, totalBs, rate);
+      });
+      document.getElementById('simple-pay-ref').addEventListener('input', (e) => { state.simpleRef = e.target.value; });
+
+      document.getElementById('add-mixed-row-btn').addEventListener('click', () => {
+        state.mixedPayments.push({ id: 'mp_' + Date.now(), metodo: 'pago_movil', monto: '', referencia: '' });
+        renderCart();
+      });
+      const mixContainer = document.getElementById('mixed-rows-container');
+      mixContainer.addEventListener('change', (e) => {
+        const sel = e.target.closest('[data-mix-method]');
+        if (sel) {
+          const r = state.mixedPayments.find((x) => x.id === sel.dataset.mixMethod);
+          if (r) r.metodo = sel.value;
+          renderCart();
+        }
+      });
+      mixContainer.addEventListener('input', (e) => {
+        const amt = e.target.closest('[data-mix-amount]');
+        if (amt) {
+          const r = state.mixedPayments.find((x) => x.id === amt.dataset.mixAmount);
+          if (r) r.monto = amt.value;
+          const { totalUsd, rate } = computeCartSummary();
+          updateMixedBalanceStatus(totalUsd, rate);
+          return;
+        }
+        const ref = e.target.closest('[data-mix-ref]');
+        if (ref) {
+          const r = state.mixedPayments.find((x) => x.id === ref.dataset.mixRef);
+          if (r) r.referencia = ref.value;
+        }
+      });
+      mixContainer.addEventListener('click', (e) => {
+        const del = e.target.closest('[data-mix-del]');
+        if (del) {
+          state.mixedPayments = state.mixedPayments.filter((x) => x.id !== del.dataset.mixDel);
+          renderCart();
+        }
+      });
+
+      document.getElementById('checkout-btn').addEventListener('click', checkoutSale);
+
+      // Analítica: filtros, conmutadores de gráficos, KPI stock bajo y descarga Excel
+      document.querySelectorAll('.analytics-scope-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { state.analyticsScope = btn.dataset.analyticsScope; renderAnalyticsView(); });
+      });
+      document.getElementById('chart-weekly-usd').addEventListener('click', () => { state.weeklyChartMode = 'usd'; renderAnalyticsView(); });
+      document.getElementById('chart-weekly-count').addEventListener('click', () => { state.weeklyChartMode = 'count'; renderAnalyticsView(); });
+      document.getElementById('chart-top-usd').addEventListener('click', () => { state.topChartMode = 'usd'; renderAnalyticsView(); });
+      document.getElementById('chart-top-vol').addEventListener('click', () => { state.topChartMode = 'vol'; renderAnalyticsView(); });
+      document.getElementById('download-excel-btn').addEventListener('click', downloadExcelCsv);
+      document.getElementById('analytics-kpis').addEventListener('click', (e) => {
+        if (e.target.closest('#kpi-goto-lowstock')) {
+          state.invOnlyLowStock = true;
+          state.invBranchFilter = state.analyticsScope;
+          document.getElementById('inv-branch-filter').value = state.invBranchFilter;
+          state.activeView = 'inventario';
+          renderAll();
+        }
+      });
+
+      // Inventario: filtros, crear/editar producto, foto y reposición
+      document.getElementById('inv-search-input').addEventListener('input', (e) => { state.invSearch = e.target.value; renderInventoryView(); });
+      document.getElementById('inv-branch-filter').addEventListener('change', (e) => { state.invBranchFilter = e.target.value; renderInventoryView(); });
+      document.getElementById('inv-price-mode-filter').addEventListener('change', (e) => { state.invPriceModeFilter = e.target.value; renderInventoryView(); });
+      document.getElementById('inv-lowstock-btn').addEventListener('click', () => { state.invOnlyLowStock = !state.invOnlyLowStock; renderInventoryView(); });
+      document.getElementById('new-product-btn').addEventListener('click', () => openProductModal(null));
+
+      document.getElementById('inv-table-wrap').addEventListener('click', (e) => {
+        const photoBtn = e.target.closest('[data-quick-photo]');
+        if (photoBtn) { state.quickUploadProductId = photoBtn.dataset.quickPhoto; document.getElementById('quick-image-input').click(); return; }
+        const editBtn = e.target.closest('[data-edit-product]');
+        if (editBtn) { openProductModal(editBtn.dataset.editProduct); return; }
+        const restockBtn = e.target.closest('[data-open-restock]');
+        if (restockBtn) { openRestockModal(restockBtn.dataset.openRestock); }
+      });
+
+      // Modal Producto
+      document.getElementById('pm-mode-usd').addEventListener('click', () => { state.pmPriceMode = 'USD'; updateProductModalUI(state.products.find((p) => p.id === state.editingProductId)); });
+      document.getElementById('pm-mode-bs').addEventListener('click', () => { state.pmPriceMode = 'BS'; updateProductModalUI(state.products.find((p) => p.id === state.editingProductId)); });
+      document.getElementById('pm-tipo').addEventListener('change', (e) => {
+        if (e.target.value === 'granel') document.getElementById('pm-unidad').value = 'kg';
+        if (e.target.value === 'servicio') document.getElementById('pm-unidad').value = 'servicio';
+        updateProductModalUI(state.products.find((p) => p.id === state.editingProductId));
+      });
+      document.getElementById('pm-precio-usd').addEventListener('input', updateProductPricePreview);
+      document.getElementById('pm-precio-bs').addEventListener('input', updateProductPricePreview);
+      document.getElementById('pm-photo-input').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          state.pmTempPhoto = ev.target.result;
+          updateProductModalUI(state.products.find((p) => p.id === state.editingProductId));
+        };
+        reader.readAsDataURL(file);
+      });
+      document.getElementById('save-product-btn').addEventListener('click', saveProductFromModal);
+
+      // Modal Reponer
+      document.getElementById('confirm-restock-btn').addEventListener('click', () => {
+        const p = state.products.find((item) => item.id === state.restockProductId);
+        const branchId = document.getElementById('restock-branch').value;
+        const qty = round2(Number(document.getElementById('restock-qty').value));
+        if (!p || qty <= 0) return;
+        p.stock[branchId].actual = round2(p.stock[branchId].actual + qty);
+        closeModal('modal-restock');
+        renderAll();
+        showToast(`+${fmtQty(qty, p.unidad)} repuestos en ${BRANCHES[branchId].nombre}.`, 'success');
+      });
+
+      // Historial de Ventas
+      document.getElementById('sales-branch-filter').addEventListener('change', (e) => { state.salesBranchFilter = e.target.value; renderSalesHistoryView(); });
+      document.getElementById('sales-cashier-filter').addEventListener('change', (e) => { state.salesCashierFilter = e.target.value; renderSalesHistoryView(); });
+      document.getElementById('sales-sync-filter').addEventListener('change', (e) => { state.salesSyncFilter = e.target.value; renderSalesHistoryView(); });
+      document.getElementById('sales-history-body').addEventListener('click', (e) => {
+        const rec = e.target.closest('[data-open-receipt]');
+        if (rec) { openReceiptModal(rec.dataset.openReceipt); return; }
+        const vd = e.target.closest('[data-open-void]');
+        if (vd) { state.voidSaleId = vd.dataset.openVoid; openModal('modal-void'); }
+      });
+      document.getElementById('confirm-void-btn').addEventListener('click', confirmVoidSale);
+      document.getElementById('print-receipt-btn').addEventListener('click', () => window.print());
+
+      // Cierre universal de modales
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+      });
+      ['modal-rates', 'modal-shift', 'modal-product', 'modal-restock', 'modal-receipt', 'modal-void'].forEach((id) => {
+        document.getElementById(id).addEventListener('click', (e) => {
+          if (e.target.id === id) closeModal(id);
+        });
+      });
+    }
+
+    // Arranque inicial
+    document.addEventListener('DOMContentLoaded', () => {
+      seedWeeklySales();
+      applyTheme('esmeralda');
+      bindEvents();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
